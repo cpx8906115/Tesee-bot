@@ -679,14 +679,12 @@ export default function ProbeTab({
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="pill">{L('平均 CPU', 'Avg CPU')} {summary.avgCpu}%</span>
             <span className="pill">{L('内存', 'RAM')} {summary.ramUsage}%</span>
-            {probe.publicUrl && (
-              <button
-                className="btn btn-soft btn-sm"
-                onClick={() => openExternalUrl(probe.publicUrl)}
-              >
-                {L('完整探针', 'Full Dashboard')} <ExternalLink size={12} />
-              </button>
-            )}
+            <button
+              className="btn btn-soft btn-sm"
+              onClick={() => openExternalUrl(`${window.location.origin}/?tab=probe&v=${Date.now()}`)}
+            >
+              {L('完整探针', 'Full Dashboard')} <ExternalLink size={12} />
+            </button>
           </div>
         </div>
 

@@ -661,6 +661,9 @@ export default function ProbeTab({
             <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em', color: '#3b82f6' }}>
               {formatSpeed(summary.totalNetDown)}
             </div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+              {L('累计', 'Total')} {formatBytes(totalCumDown)}
+            </div>
           </div>
           <div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -668,6 +671,9 @@ export default function ProbeTab({
             </div>
             <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em', color: '#f97316' }}>
               {formatSpeed(summary.totalNetUp)}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+              {L('累计', 'Total')} {formatBytes(totalCumUp)}
             </div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

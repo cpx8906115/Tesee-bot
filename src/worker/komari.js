@@ -271,6 +271,12 @@ export function normalizeNodeMetrics(nodeMeta = {}, status = {}) {
       ? loadRaw
       : loadRaw?.load1 ?? status?.cpu?.load1 ?? status?.load1 ?? 0
   );
+  const load5 = Number(
+    typeof loadRaw === 'object' ? loadRaw?.load5 ?? status?.load5 ?? 0 : status?.load5 ?? 0
+  );
+  const load15 = Number(
+    typeof loadRaw === 'object' ? loadRaw?.load15 ?? status?.load15 ?? 0 : status?.load15 ?? 0
+  );
   const uptime = Number(status?.uptime ?? nodeMeta?.uptime ?? 0);
 
   const online =
@@ -312,6 +318,8 @@ export function normalizeNodeMetrics(nodeMeta = {}, status = {}) {
     totalUp,
     totalDown,
     load1: Number.isFinite(load1) ? Number(load1.toFixed(2)) : 0,
+    load5: Number.isFinite(load5) ? Number(load5.toFixed(2)) : 0,
+    load15: Number.isFinite(load15) ? Number(load15.toFixed(2)) : 0,
     uptime,
     updatedAt: status?.updated_at || status?.time || nodeMeta?.updated_at || null,
     latency: [],
@@ -1086,6 +1094,8 @@ function nezhaToNormalized(server = {}) {
         totalDown: Number(pick(state, 'net_in_transfer', 'NetInTransfer') ?? 0),
       },
       load: Number(pick(state, 'load_1', 'Load1') ?? 0),
+      load5: Number(pick(state, 'load_5', 'Load5') ?? 0),
+      load15: Number(pick(state, 'load_15', 'Load15') ?? 0),
       uptime: Number(pick(state, 'uptime', 'Uptime') ?? 0),
       online,
     }
@@ -1627,6 +1637,19 @@ export async function fetchProbeStatus(env, probeConfig, options = {}) {
       summary: summarizeNodes([]),
       nodes: [],
     };
+  }
+
+  // 单节点计费覆盖（probe.nodeBilling，键为节点名或 uuid）：哪吒等不自带价格/到期信息的
+  // provider 在此补上计费数据，前端据此算月均支出、残值与最近到期
+  const nodeBilling = probeConfig.nodeBilling;
+  if (nodeBilling && typeof nodeBilling === 'object') {
+    for (const node of nodes) {
+      const override = nodeBilling[node.name] ?? nodeBilling[node.uuid];
+      if (override && typeof override === 'object') {
+        const billing = normalizeKomariBilling(override);
+        if (billing) node.billing = billing;
+      }
+    }
   }
 
   // Sort online nodes first, then alphabetically

@@ -440,6 +440,8 @@ export const DEFAULT_CONFIG = {
     provider: 'komari', // komari | nezha | nodeget | json
     url: '',
     publicUrl: '',
+    latencyUrl: '', // 三网延迟 JSON 地址（为空时用默认值）；数据由节点上的探测脚本定时生成
+    nodeBilling: {}, // 按节点名/uuid 覆盖计费：{ "节点名": { price, currency, billingCycle, expiredAt, autoRenewal } }
     apiKey: '',
     title: '节点探针',
     cacheTtlSeconds: 15,
@@ -682,6 +684,44 @@ export function normalizeProbeAlerts(baseAlerts = DEFAULT_PROBE_ALERTS, override
   };
 }
 
+// 三网延迟 JSON 地址：仅允许 http(s) URL，非法值归为空
+export function normalizeLatencyUrl(raw) {
+  const s = String(raw || '').trim().slice(0, 512);
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) return '';
+  return s;
+}
+
+// 单节点计费覆盖：{ "节点名或uuid": { price, currency, billingCycle, expiredAt, autoRenewal } }
+// 仅保留白名单标量字段，键名截断防滥用；非法条目直接丢弃
+export function normalizeNodeBillingMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [key, val] of Object.entries(raw).slice(0, 200)) {
+    const k = String(key || '').trim().slice(0, 128);
+    if (!k || !val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const price = Number(val.price);
+    const billingCycle = Number(val.billingCycle ?? val.billing_cycle);
+    const expiredAt = typeof val.expiredAt === 'string' ? val.expiredAt : val.expired_at;
+    const entry = {
+      ...(Number.isFinite(price) ? { price } : {}),
+      ...(typeof val.currency === 'string' && val.currency.trim()
+        ? { currency: val.currency.trim().slice(0, 4) }
+        : {}),
+      // normalizeKomariBilling 读取 snake_case 字段
+      ...(Number.isFinite(billingCycle) ? { billing_cycle: Math.round(billingCycle) } : {}),
+      ...(typeof expiredAt === 'string' && expiredAt.trim()
+        ? { expired_at: expiredAt.trim().slice(0, 64) }
+        : {}),
+      ...(val.autoRenewal !== undefined || val.auto_renewal !== undefined
+        ? { auto_renewal: Boolean(val.autoRenewal ?? val.auto_renewal) }
+        : {}),
+    };
+    if (Object.keys(entry).length > 0) out[k] = entry;
+  }
+  return out;
+}
+
 function normalizeAllowDomain(raw) {
   let s = String(raw || '').trim().toLowerCase();
   if (!s) return '';
@@ -812,6 +852,8 @@ export function mergeConfig(base, override) {
     cloned.probe.billingVisibility = cloned.probe.billingVisibility === 'public' ? 'public' : 'admin';
     cloned.probe.provider = PROBE_PROVIDER_IDS.includes(cloned.probe.provider) ? cloned.probe.provider : 'komari';
     cloned.probe.alerts = normalizeProbeAlerts(DEFAULT_PROBE_ALERTS, cloned.probe.alerts);
+    cloned.probe.latencyUrl = normalizeLatencyUrl(cloned.probe.latencyUrl);
+    cloned.probe.nodeBilling = normalizeNodeBillingMap(cloned.probe.nodeBilling);
     cloned.pmBot.chatRetentionDays = normalizeChatRetentionDays(cloned.pmBot?.chatRetentionDays);
     cloned.pmBot.probation = normalizeProbation(DEFAULT_PROBATION, cloned.pmBot?.probation);
     cloned.music = normalizeMusic(DEFAULT_MUSIC, cloned.music);
@@ -838,6 +880,8 @@ export function mergeConfig(base, override) {
   mergedProbe.visibility = mergedProbe.visibility === 'private' ? 'private' : 'public';
   mergedProbe.billingVisibility = mergedProbe.billingVisibility === 'public' ? 'public' : 'admin';
   mergedProbe.provider = PROBE_PROVIDER_IDS.includes(mergedProbe.provider) ? mergedProbe.provider : 'komari';
+  mergedProbe.latencyUrl = normalizeLatencyUrl(mergedProbe.latencyUrl);
+  mergedProbe.nodeBilling = normalizeNodeBillingMap(mergedProbe.nodeBilling);
   const mergedProfile = {
     ...base.profile,
     ...(override.profile || {}),
@@ -1363,6 +1407,7 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
           provider: config.probe.provider,
           configured: Boolean(config.probe.url || config.probe.demoMode),
           publicUrl: config.probe.publicUrl || config.probe.url || '',
+          latencyUrl: normalizeLatencyUrl(config.probe.latencyUrl),
           title: config.probe.title,
           demoMode: Boolean(config.probe.demoMode),
           visibility: config.probe.visibility === 'private' ? 'private' : 'public',

@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
   ExternalLink,
+  LayoutGrid,
+  List,
   RefreshCw,
+  Search,
   Server,
   Settings,
   Shuffle,
@@ -13,10 +16,75 @@ import { apiRequest, formatBytes, formatSpeed, formatUptime } from '../lib/api.j
 import { useI18n } from '../lib/i18n.jsx';
 import { openExternalUrl } from '../lib/telegram.js';
 
+// NEP Monitor（1e.lol）风格探针页：状态条 + 实时总流量与 10 分钟曲线 + 汇总卡 +
+// 地区筛选 + 可搜索/排序的节点卡片网格。数据仍来自 /api/probe（三网延迟另见 latencyUrl）。
 const ALL_GROUP = '__all__';
+const ALL_REGION = '__all_region__';
 const LATENCY_GOOD_MAX_MS = 100;
 const LATENCY_WARN_MAX_MS = 200;
 const DAY_MS = 86400 * 1000;
+const POLL_MS = 5000;
+const HISTORY_MAX = 120; // 5s x 120 = 近 10 分钟
+const DEFAULT_LATENCY_URL = 'https://nav.899215.xyz/latency.json';
+const DAILY_BASELINE_KEY = 'rosepanel-nep-daily-baseline';
+
+// 国旗 emoji -> 地区中文名（节点 region 字段即国旗）
+const REGION_NAMES = {
+  '🇺🇸': '美国',
+  '🇭🇰': '香港',
+  '🇯🇵': '日本',
+  '🇰🇷': '韩国',
+  '🇸🇬': '新加坡',
+  '🇬🇧': '英国',
+  '🇩🇪': '德国',
+  '🇫🇷': '法国',
+  '🇳🇱': '荷兰',
+  '🇨🇦': '加拿大',
+  '🇦🇺': '澳大利亚',
+  '🇹🇼': '台湾',
+  '🇷🇺': '俄罗斯',
+  '🇮🇳': '印度',
+  '🇮🇩': '印尼',
+  '🇹🇭': '泰国',
+  '🇻🇳': '越南',
+  '🇹🇷': '土耳其',
+  '🇧🇷': '巴西',
+  '🇿🇦': '南非',
+  '🇮🇪': '爱尔兰',
+  '🇫🇮': '芬兰',
+  '🇳🇴': '挪威',
+  '🇸🇪': '瑞典',
+  '🇨🇭': '瑞士',
+  '🇦🇹': '奥地利',
+  '🇵🇱': '波兰',
+  '🇮🇹': '意大利',
+  '🇪🇸': '西班牙',
+  '🇵🇹': '葡萄牙',
+  '🇲🇽': '墨西哥',
+  '🇦🇪': '阿联酋',
+  '🇮🇱': '以色列',
+  '🇳🇿': '新西兰',
+  '🇰🇿': '哈萨克斯坦',
+  '🇺🇦': '乌克兰',
+  '🇷🇴': '罗马尼亚',
+  '🇧🇬': '保加利亚',
+  '🇱🇹': '立陶宛',
+  '🇱🇻': '拉脱维亚',
+  '🇪🇪': '爱沙尼亚',
+  '🇲🇩': '摩尔多瓦',
+  '🇬🇷': '希腊',
+  '🇨🇿': '捷克',
+  '🇸🇰': '斯洛伐克',
+  '🇭🇺': '匈牙利',
+  '🇭🇷': '克罗地亚',
+  '🇷🇸': '塞尔维亚',
+  '🇮🇸': '冰岛',
+};
+
+function regionLabel(flag) {
+  if (!flag) return '';
+  return REGION_NAMES[flag] || flag;
+}
 
 function meterTone(pct) {
   if (pct >= 90) return 'danger';
@@ -142,7 +210,8 @@ function computeBillingInfo(billing, tzOffsetHours = 8, nowMs = Date.now()) {
 
   let remainingValue = null;
   if (!isFree && !isLongTerm && price !== null && billingCycle && remainingDays && remainingDays > 0) {
-    remainingValue = Number((price * (remainingDays / billingCycle)).toFixed(2));
+    // 残值不超过单期价格（到期日距今超过一个周期时按整期算）
+    remainingValue = Number(Math.min(price, price * (remainingDays / billingCycle)).toFixed(2));
   }
 
   if (!isFree && !isLongTerm && price === null && effectiveExpMs === null) return null;
@@ -187,6 +256,28 @@ function pickBestLatencyLine(latency) {
   return best;
 }
 
+// 今日流量基线：本机 localStorage 存当日首次采样的累计流量，今日 = 当前累计 - 基线
+function readDailyBaseline(totalUp, totalDown) {
+  try {
+    const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    const raw = localStorage.getItem(DAILY_BASELINE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.date === today && Number.isFinite(parsed.up) && Number.isFinite(parsed.down)) {
+        // agent 重启会导致累计清零：当前累计小于基线时重置基线
+        if (totalUp >= parsed.up && totalDown >= parsed.down) {
+          return { date: today, up: parsed.up, down: parsed.down };
+        }
+      }
+    }
+    const next = { date: today, up: totalUp, down: totalDown };
+    localStorage.setItem(DAILY_BASELINE_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return { date: '', up: totalUp, down: totalDown };
+  }
+}
+
 export default function ProbeTab({
   probeConfig,
   timezoneOffsetHours = 8,
@@ -201,9 +292,19 @@ export default function ProbeTab({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedGroup, setSelectedGroup] = useState(ALL_GROUP);
+  const [selectedRegion, setSelectedRegion] = useState(ALL_REGION);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [searchText, setSearchText] = useState('');
+  const [sortKey, setSortKey] = useState('default');
+  const [viewMode, setViewMode] = useState('card');
   const [expandedId, setExpandedId] = useState(null);
   const [activeSlotKey, setActiveSlotKey] = useState('');
+  const [latencyData, setLatencyData] = useState(null);
+  const [fxRate, setFxRate] = useState(null);
+  const historyRef = useRef([]);
+  const [, setHistoryTick] = useState(0);
+  const pollingRef = useRef(false);
+  const baselineRef = useRef(null);
 
   useEffect(() => {
     if (!activeSlotKey) return undefined;
@@ -212,58 +313,213 @@ export default function ProbeTab({
     return () => document.removeEventListener('click', onOutside);
   }, [activeSlotKey]);
 
-  const loadProbe = async (force = false) => {
+  const loadProbe = async (force = false, silent = false) => {
+    if (pollingRef.current) return;
+    pollingRef.current = true;
     try {
       if (force) setRefreshing(true);
-      else setLoading(true);
+      else if (!silent) setLoading(true);
       setLoadError('');
       const res = await apiRequest(`/api/probe${force ? '?force=1' : ''}`);
       setProbe(res);
+      const totalDown = Number(res?.summary?.totalNetDown || 0);
+      const totalUp = Number(res?.summary?.totalNetUp || 0);
+      const now = Date.now();
+      const next = [...historyRef.current, { t: now, down: totalDown, up: totalUp }];
+      historyRef.current = next.length > HISTORY_MAX ? next.slice(next.length - HISTORY_MAX) : next;
+      setHistoryTick((v) => v + 1);
+      // 今日流量基线（累计值按天切分）
+      const cumUp = (res?.nodes || []).reduce((s, n) => s + Number(n.totalUp || 0), 0);
+      const cumDown = (res?.nodes || []).reduce((s, n) => s + Number(n.totalDown || 0), 0);
+      if (!baselineRef.current) baselineRef.current = readDailyBaseline(cumUp, cumDown);
     } catch (err) {
       const msg = err?.message || L('探针接口请求失败，请稍后重试', 'Failed to fetch probe status, please retry');
       setLoadError(msg);
-      onToast(msg);
+      if (!silent) onToast(msg);
     } finally {
+      pollingRef.current = false;
       setLoading(false);
       setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    loadProbe(false);
+    loadProbe(false, false);
+    const timer = setInterval(() => loadProbe(false, true), POLL_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [probeConfig?.configured, probeConfig?.demoMode, probeConfig?.publicUrl, probeConfig?.provider]);
+
+  // 三网延迟：节点上的探测脚本每 5 分钟写 latency.json，面板每 60 秒拉一次
+  const latencyUrl = (probeConfig?.latencyUrl || '').trim() || DEFAULT_LATENCY_URL;
+  useEffect(() => {
+    let stopped = false;
+    const fetchLatency = async () => {
+      try {
+        const res = await fetch(latencyUrl, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!stopped && Array.isArray(data?.lines) && data.lines.length > 0) {
+          setLatencyData({ host: String(data.host || ''), lines: data.lines, updatedAt: data.updatedAt || '' });
+        }
+      } catch {
+        // 延迟数据缺失时卡片直接不显示三网延迟，不报错
+      }
+    };
+    fetchLatency();
+    const timer = setInterval(fetchLatency, 60000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [latencyUrl]);
+
+  // 汇率：美元兑人民币，用于汇总月均支出换算展示
+  useEffect(() => {
+    let stopped = false;
+    const fetchFx = async () => {
+      try {
+        const res = await fetch('https://open.er-api.com/v6/latest/USD');
+        if (!res.ok) return;
+        const data = await res.json();
+        const rate = Number(data?.rates?.CNY);
+        if (!stopped && Number.isFinite(rate) && rate > 0) {
+          setFxRate({ rate, date: String(data?.time_last_update_utc || '').slice(5, 16) });
+        }
+      } catch {
+        // 取不到汇率时不显示汇率行
+      }
+    };
+    fetchFx();
+    const timer = setInterval(fetchFx, 3600 * 1000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   const nodes = probe?.nodes || [];
   const summary = probe?.summary || {
     total: 0,
     online: 0,
+    offline: 0,
     avgCpu: 0,
     ramUsage: 0,
     totalNetUp: 0,
     totalNetDown: 0,
   };
 
-  const groups = useMemo(() => {
-    const set = new Set();
+  // 账单汇总：月均支出 / 剩余价值 / 最近到期（仅当节点带 billing 时出现）
+  const billingSummary = useMemo(() => {
+    const monthly = {};
+    const remaining = {};
+    let nearest = null;
+    let hasBilling = false;
     nodes.forEach((n) => {
-      if (n.group) set.add(n.group);
+      const info = computeBillingInfo(n.billing, timezoneOffsetHours);
+      if (!info) return;
+      hasBilling = true;
+      if (!info.isFree && !info.isLongTerm && info.price !== null && info.billingCycle) {
+        const m = (info.price * 30) / info.billingCycle;
+        monthly[info.currency] = (monthly[info.currency] || 0) + m;
+      }
+      if (info.remainingValue !== null && info.remainingValue !== undefined) {
+        remaining[info.currency] = (remaining[info.currency] || 0) + info.remainingValue;
+      }
+      if (info.remainingDays !== null && info.remainingDays !== undefined && !info.expired) {
+        if (!nearest || info.remainingDays < nearest.days) {
+          nearest = { days: info.remainingDays, name: n.name, dateText: info.expiryDateText };
+        }
+      }
     });
-    return [ALL_GROUP, ...Array.from(set)];
+    return { monthly, remaining, nearest, hasBilling };
+  }, [nodes, timezoneOffsetHours]);
+
+  const topCpuNode = useMemo(() => {
+    let best = null;
+    nodes.forEach((n) => {
+      if (!n.online) return;
+      if (!best || Number(n.cpuUsage || 0) > Number(best.cpuUsage || 0)) best = n;
+    });
+    return best;
+  }, [nodes]);
+
+  const totalCumUp = useMemo(() => nodes.reduce((s, n) => s + Number(n.totalUp || 0), 0), [nodes]);
+  const totalCumDown = useMemo(() => nodes.reduce((s, n) => s + Number(n.totalDown || 0), 0), [nodes]);
+  const baseline = baselineRef.current;
+  const todayUp = baseline ? Math.max(0, totalCumUp - baseline.up) : 0;
+  const todayDown = baseline ? Math.max(0, totalCumDown - baseline.down) : 0;
+
+  const regions = useMemo(() => {
+    const map = new Map();
+    nodes.forEach((n) => {
+      const key = n.region || '';
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return Array.from(map.entries()).map(([flag, count]) => ({ flag, count }));
   }, [nodes]);
 
   useEffect(() => {
-    if (selectedGroup !== ALL_GROUP && !groups.includes(selectedGroup)) {
-      setSelectedGroup(ALL_GROUP);
+    if (selectedRegion !== ALL_REGION && !regions.some((r) => r.flag === selectedRegion)) {
+      setSelectedRegion(ALL_REGION);
     }
-  }, [groups, selectedGroup]);
+  }, [regions, selectedRegion]);
+
+  const billingByNode = useMemo(() => {
+    const map = new Map();
+    nodes.forEach((n) => map.set(n.uuid, computeBillingInfo(n.billing, timezoneOffsetHours)));
+    return map;
+  }, [nodes, timezoneOffsetHours]);
+
+  const expiringCount = useMemo(
+    () =>
+      nodes.filter((n) => {
+        const info = billingByNode.get(n.uuid);
+        return info && info.remainingDays !== null && info.remainingDays <= 7 && !info.expired;
+      }).length,
+    [nodes, billingByNode]
+  );
 
   const filteredNodes = useMemo(() => {
-    if (selectedGroup === ALL_GROUP) return nodes;
-    return nodes.filter((n) => n.group === selectedGroup);
-  }, [nodes, selectedGroup]);
+    let list = nodes;
+    if (selectedRegion !== ALL_REGION) list = list.filter((n) => (n.region || '') === selectedRegion);
+    if (statusFilter === 'online') list = list.filter((n) => n.online);
+    if (statusFilter === 'offline') list = list.filter((n) => !n.online);
+    if (statusFilter === 'expiring') {
+      list = list.filter((n) => {
+        const info = billingByNode.get(n.uuid);
+        return info && info.remainingDays !== null && info.remainingDays <= 7 && !info.expired;
+      });
+    }
+    const q = searchText.trim().toLowerCase();
+    if (q) list = list.filter((n) => String(n.name || '').toLowerCase().includes(q));
+    const sorted = [...list];
+    if (sortKey === 'cpu') sorted.sort((a, b) => Number(b.cpuUsage || 0) - Number(a.cpuUsage || 0));
+    else if (sortKey === 'ram') sorted.sort((a, b) => Number(b.ramUsage || 0) - Number(a.ramUsage || 0));
+    else if (sortKey === 'net') {
+      sorted.sort((a, b) => Number(b.netDown || 0) + Number(b.netUp || 0) - (Number(a.netDown || 0) + Number(a.netUp || 0)));
+    } else if (sortKey === 'expiry') {
+      const daysOf = (n) => {
+        const info = billingByNode.get(n.uuid);
+        return info && info.remainingDays !== null ? info.remainingDays : Number.POSITIVE_INFINITY;
+      };
+      sorted.sort((a, b) => daysOf(a) - daysOf(b));
+    } else {
+      sorted.sort((a, b) => Number(b.online) - Number(a.online) || String(a.name).localeCompare(String(b.name)));
+    }
+    return sorted;
+  }, [nodes, selectedRegion, statusFilter, searchText, sortKey, billingByNode]);
 
   const filledSegments =
     summary.total > 0 ? Math.round((summary.online / summary.total) * 10) : 0;
+
+  const formatMoneyLine = (obj) => {
+    const parts = Object.entries(obj).map(([cur, val]) => {
+      const label = cur === '$' ? 'US$' : cur === '¥' ? '¥' : cur;
+      return `${label}${formatMoneyAmount(val)}`;
+    });
+    return parts.join(' + ') || '—';
+  };
 
   if (loading) {
     return (
@@ -327,77 +583,149 @@ export default function ProbeTab({
     );
   }
 
+  // 近 10 分钟流量曲线（SVG 双线：下行蓝 / 上行橙）
+  const history = historyRef.current;
+  const chartMax = Math.max(1, ...history.map((p) => Math.max(p.down, p.up)));
+  const chartPoints = (key) =>
+    history
+      .map((p, i) => {
+        const x = history.length <= 1 ? 0 : (i / (history.length - 1)) * 600;
+        const y = 87 - (Number(p[key] || 0) / chartMax) * 84;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  const chartArea = (key) => {
+    const pts = chartPoints(key);
+    if (!pts) return '';
+    return `0,90 ${pts} 600,90`;
+  };
+
   return (
     <>
-      {/* Hero Summary Card (RoseveilBot 10-segment pill bar style) */}
-      <div className="card probe-hero-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ flexShrink: 0 }}>
-            <span style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em' }}>
-              {summary.online}
+      {/* 状态条：在线数 + CPU 最高节点 */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          flexWrap: 'wrap',
+          fontSize: 13,
+          color: 'var(--text-secondary)',
+          marginBottom: 10,
+        }}
+      >
+        <span style={{ fontWeight: 700, color: 'var(--text)' }}>
+          <span style={{ color: summary.offline > 0 ? 'var(--red)' : 'var(--green)' }}>●</span>{' '}
+          {summary.online} / {summary.total} {L('台在线', 'nodes online')}
+          {summary.offline > 0 && (
+            <span style={{ color: 'var(--red)', marginLeft: 6 }}>
+              · {summary.offline} {L('台离线', 'offline')}
             </span>
-            <span style={{ fontSize: 13, color: 'var(--text-muted)', marginLeft: 3 }}>
-              / {summary.total} {L('台', 'nodes')}
-            </span>
-          </div>
+          )}
+        </span>
+        {topCpuNode && (
+          <span>
+            {L('CPU 最高', 'Top CPU')} {topCpuNode.name} {Number(topCpuNode.cpuUsage || 0).toFixed(1)}%
+          </span>
+        )}
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+          {canShuffleWallpaper && onShuffleWallpaper && (
+            <button
+              type="button"
+              className="icon-btn"
+              title={L('随机换一张壁纸', 'Shuffle wallpaper')}
+              aria-label={L('随机换一张壁纸', 'Shuffle wallpaper')}
+              onClick={() => onShuffleWallpaper()}
+            >
+              <Shuffle size={14} />
+            </button>
+          )}
+          <button
+            className="icon-btn accent"
+            title={L('刷新探针', 'Refresh probe')}
+            disabled={refreshing}
+            onClick={() => loadProbe(true)}
+          >
+            <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
+          </button>
+        </span>
+      </div>
 
-          <div className="segment-bar" aria-label={L('在线节点比例', 'Online nodes ratio')}>
-            {Array.from({ length: 10 }, (_, idx) => (
-              <span key={idx} className={`segment-pill ${idx < filledSegments ? 'filled' : ''}`} />
-            ))}
+      {/* Hero：实时总流量 + 近 10 分钟曲线 */}
+      <div className="card probe-hero-card" style={{ padding: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 18, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <ArrowDown size={11} /> {L('实时下行', 'Down now')}
+            </div>
+            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em', color: '#3b82f6' }}>
+              {formatSpeed(summary.totalNetDown)}
+            </div>
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            {canShuffleWallpaper && onShuffleWallpaper && (
+          <div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <ArrowUp size={11} /> {L('实时上行', 'Up now')}
+            </div>
+            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em', color: '#f97316' }}>
+              {formatSpeed(summary.totalNetUp)}
+            </div>
+          </div>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="pill">{L('平均 CPU', 'Avg CPU')} {summary.avgCpu}%</span>
+            <span className="pill">{L('内存', 'RAM')} {summary.ramUsage}%</span>
+            {probe.publicUrl && (
               <button
-                type="button"
-                className="icon-btn"
-                title={L('随机换一张壁纸', 'Shuffle wallpaper')}
-                aria-label={L('随机换一张壁纸', 'Shuffle wallpaper')}
-                onClick={() => onShuffleWallpaper()}
+                className="btn btn-soft btn-sm"
+                onClick={() => openExternalUrl(probe.publicUrl)}
               >
-                <Shuffle size={14} />
+                {L('完整探针', 'Full Dashboard')} <ExternalLink size={12} />
               </button>
             )}
-            <button
-              className="icon-btn accent"
-              title={L('刷新探针', 'Refresh probe')}
-              disabled={refreshing}
-              onClick={() => loadProbe(true)}
-            >
-              <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
-            </button>
           </div>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 8,
-            marginTop: 14,
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <span className="pill">{L('平均 CPU', 'Avg CPU')} {summary.avgCpu}%</span>
-            <span className="pill">{L('内存', 'RAM')} {summary.ramUsage}%</span>
-            <span className="pill rose">
-              <ArrowUp size={11} /> {formatSpeed(summary.totalNetUp)}
-              <span style={{ opacity: 0.45 }}>·</span>
-              <ArrowDown size={11} /> {formatSpeed(summary.totalNetDown)}
+        <div style={{ marginTop: 12 }}>
+          <svg
+            viewBox="0 0 600 90"
+            preserveAspectRatio="none"
+            style={{ width: '100%', height: 72, display: 'block' }}
+            aria-label={L('近 10 分钟流量', 'Last 10 min traffic')}
+          >
+            <polygon points={chartArea('down')} fill="#3b82f6" opacity="0.12" />
+            <polygon points={chartArea('up')} fill="#f97316" opacity="0.12" />
+            <polyline
+              points={chartPoints('down')}
+              fill="none"
+              stroke="#3b82f6"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            <polyline
+              points={chartPoints('up')}
+              fill="none"
+              stroke="#f97316"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          </svg>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: 11,
+              color: 'var(--text-muted)',
+              marginTop: 4,
+            }}
+          >
+            <span>
+              <span style={{ color: '#3b82f6' }}>— {L('下行', 'Down')}</span>
+              {' · '}
+              <span style={{ color: '#f97316' }}>— {L('上行', 'Up')}</span>
             </span>
+            <span>{L('近 10 分钟', 'Last 10 min')}</span>
           </div>
-
-          {probe.publicUrl && (
-            <button
-              className="btn btn-soft btn-sm"
-              onClick={() => openExternalUrl(probe.publicUrl)}
-            >
-              {L('完整探针', 'Full Dashboard')} <ExternalLink size={12} />
-            </button>
-          )}
         </div>
 
         {probe.demo && (
@@ -443,26 +771,245 @@ export default function ProbeTab({
         )}
       </div>
 
-      {/* Group Chips */}
-      {groups.length > 2 && (
-        <div className="chip-row">
-          {groups.map((g) => (
+      {/* 汇总卡：今日/累计流量、月均支出、剩余价值、最近到期 */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+          gap: 8,
+          marginTop: 10,
+        }}
+      >
+        <div className="card" style={{ padding: '10px 12px' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{L('今日流量', 'Today')}</div>
+          <div style={{ fontSize: 14, fontWeight: 700, marginTop: 4 }}>
+            ↓{formatBytes(todayDown)} · ↑{formatBytes(todayUp)}
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+            {L('累计', 'Total')} ↓{formatBytes(totalCumDown)} · ↑{formatBytes(totalCumUp)}
+          </div>
+        </div>
+        {billingSummary.hasBilling && (
+          <>
+            <div className="card" style={{ padding: '10px 12px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{L('月均支出', 'Monthly cost')}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, marginTop: 4 }}>
+                {formatMoneyLine(billingSummary.monthly)}
+                <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--text-muted)' }}> /{L('月', 'mo')}</span>
+              </div>
+              {fxRate && (
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                  1 USD = ¥{fxRate.rate.toFixed(4)}
+                  {fxRate.date ? ` · ${fxRate.date}` : ''}
+                </div>
+              )}
+            </div>
+            <div className="card" style={{ padding: '10px 12px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{L('剩余价值', 'Remaining value')}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, marginTop: 4 }}>
+                {formatMoneyLine(billingSummary.remaining)}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                {L('按剩余天数折算', 'Prorated by days left')}
+              </div>
+            </div>
+            <div className="card" style={{ padding: '10px 12px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{L('最近到期', 'Next expiry')}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, marginTop: 4 }}>
+                {billingSummary.nearest
+                  ? `${billingSummary.nearest.name} · ${billingSummary.nearest.days}${L('天后', 'd left')}`
+                  : '—'}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                {billingSummary.nearest?.dateText || ''}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 地区筛选 */}
+      {regions.length > 0 && (
+        <div className="chip-row" style={{ marginTop: 12 }}>
+          <button
+            className={`chip ${selectedRegion === ALL_REGION ? 'active' : ''}`}
+            onClick={() => setSelectedRegion(ALL_REGION)}
+          >
+            {L('全部', 'All')} {summary.total}
+          </button>
+          {regions.map((r) => (
             <button
-              key={g}
-              className={`chip ${selectedGroup === g ? 'active' : ''}`}
-              onClick={() => setSelectedGroup(g)}
+              key={r.flag || 'unknown'}
+              className={`chip ${selectedRegion === r.flag ? 'active' : ''}`}
+              onClick={() => setSelectedRegion(r.flag)}
             >
-              {g === ALL_GROUP ? L('全部', 'All') : g}
+              {r.flag ? `${r.flag} ${regionLabel(r.flag)}` : L('未知地区', 'Unknown')} {r.count}
             </button>
           ))}
         </div>
       )}
 
-      {/* Server Nodes */}
+      {/* 节点列表头：状态筛选 + 搜索 + 排序 + 视图切换 */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap',
+          marginTop: 12,
+          marginBottom: 8,
+        }}
+      >
+        <div style={{ fontSize: 15, fontWeight: 800 }}>
+          {L('节点', 'Nodes')} {filteredNodes.length}
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            className={`chip ${statusFilter === 'all' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('all')}
+          >
+            {L('全部', 'All')}
+          </button>
+          {summary.offline > 0 && (
+            <button
+              className={`chip ${statusFilter === 'offline' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('offline')}
+            >
+              {L('离线', 'Offline')} {summary.offline}
+            </button>
+          )}
+          {expiringCount > 0 && (
+            <button
+              className={`chip ${statusFilter === 'expiring' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('expiring')}
+            >
+              {L('即将到期', 'Expiring')} {expiringCount}
+            </button>
+          )}
+        </div>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              border: '1px solid var(--border)',
+              borderRadius: 10,
+              padding: '4px 8px',
+              background: 'var(--card)',
+            }}
+          >
+            <Search size={13} color="var(--text-muted)" />
+            <input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder={L('搜索节点', 'Search nodes')}
+              style={{
+                border: 'none',
+                outline: 'none',
+                background: 'transparent',
+                color: 'var(--text)',
+                fontSize: 13,
+                width: 84,
+              }}
+            />
+          </div>
+          <select
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value)}
+            style={{
+              border: '1px solid var(--border)',
+              borderRadius: 10,
+              padding: '5px 6px',
+              background: 'var(--card)',
+              color: 'var(--text)',
+              fontSize: 13,
+            }}
+          >
+            <option value="default">{L('默认排序', 'Default')}</option>
+            <option value="cpu">{L('CPU 高 → 低', 'CPU high → low')}</option>
+            <option value="ram">{L('内存高 → 低', 'RAM high → low')}</option>
+            <option value="net">{L('流量高 → 低', 'Traffic high → low')}</option>
+            <option value="expiry">{L('到期最近', 'Expiring soon')}</option>
+          </select>
+          <button
+            type="button"
+            className="icon-btn"
+            title={viewMode === 'card' ? L('切换列表视图', 'List view') : L('切换卡片视图', 'Card view')}
+            onClick={() => setViewMode((v) => (v === 'card' ? 'list' : 'card'))}
+          >
+            {viewMode === 'card' ? <List size={15} /> : <LayoutGrid size={15} />}
+          </button>
+        </div>
+      </div>
+
+      {/* 节点列表 */}
       {filteredNodes.length === 0 ? (
         <div className="card empty-state">
           <Server size={24} style={{ opacity: 0.5 }} />
           <div style={{ marginTop: 8 }}>{L('暂无可展示的节点数据', 'No nodes available')}</div>
+        </div>
+      ) : viewMode === 'list' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {filteredNodes.map((node) => {
+            const billingInfo = billingByNode.get(node.uuid);
+            const ispLines =
+              latencyData && (latencyData.host === node.name || nodes.length === 1)
+                ? latencyData.lines
+                : [];
+            const bestIsp = pickBestLatencyLine(ispLines);
+            return (
+              <div
+                className="card"
+                key={node.uuid}
+                style={{
+                  padding: '10px 12px',
+                  cursor: 'pointer',
+                  border: node.online ? undefined : '1px solid var(--red)',
+                }}
+                onClick={() => setExpandedId(expandedId === node.uuid ? null : node.uuid)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 17 }}>{node.region || '🖥️'}</span>
+                  <span style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {node.name}
+                  </span>
+                  <span
+                    style={{
+                      color: node.online ? 'var(--green)' : 'var(--red)',
+                      fontWeight: 600,
+                      fontSize: 12,
+                      flexShrink: 0,
+                    }}
+                  >
+                    ● {node.online ? L('在线', 'Online') : L('离线', 'Offline')}
+                  </span>
+                  <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>
+                    CPU {node.online ? `${node.cpuUsage}%` : '—'} · {L('内存', 'RAM')} {node.online ? `${node.ramUsage}%` : '—'}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>
+                    ↓ {node.online ? formatSpeed(node.netDown) : '—'} · ↑ {node.online ? formatSpeed(node.netUp) : '—'}
+                  </span>
+                  {bestIsp && (
+                    <span className={`latency-summary-pill ${latencyTone(bestIsp.avg, bestIsp.loss)}`}>
+                      📶 {bestIsp.avg} ms
+                    </span>
+                  )}
+                </div>
+                {billingInfo && billingInfo.remainingDays !== null && (
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                    {billingInfo.isLongTerm
+                      ? L('长期', 'Long-term')
+                      : billingInfo.expired
+                        ? L('已到期', 'Expired')
+                        : L(`剩 ${billingInfo.remainingDays} 天`, `${billingInfo.remainingDays}d left`)}
+                    {billingInfo.remainingValue !== null &&
+                      ` · ${L('残值', 'Val')} ${billingInfo.currency}${formatMoneyAmount(billingInfo.remainingValue)}`}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="probe-node-grid">
@@ -470,12 +1017,20 @@ export default function ProbeTab({
           const isOpen = expandedId === node.uuid;
           const latencyLines = Array.isArray(node.latency) ? node.latency : [];
           const bestLatency = pickBestLatencyLine(latencyLines);
-          const billingInfo = computeBillingInfo(node.billing, timezoneOffsetHours);
+          const billingInfo = billingByNode.get(node.uuid);
+          const ispLines =
+            latencyData && (latencyData.host === node.name || nodes.length === 1)
+              ? latencyData.lines
+              : [];
           return (
             <div
               className="card"
               key={node.uuid}
-              style={{ cursor: 'pointer', padding: 14 }}
+              style={{
+                cursor: 'pointer',
+                padding: 14,
+                border: node.online ? undefined : '1px solid var(--red)',
+              }}
               onClick={() => setExpandedId(isOpen ? null : node.uuid)}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -500,9 +1055,19 @@ export default function ProbeTab({
                         ● {node.online ? L('在线', 'Online') : L('离线', 'Offline')}
                       </span>
                       {node.online && <span style={{ flexShrink: 0 }}>· {formatUptime(node.uptime, lang)}</span>}
+                      {billingInfo && billingInfo.remainingDays !== null && !billingInfo.isLongTerm && (
+                        <span style={{ flexShrink: 0 }}>
+                          ·{' '}
+                          {billingInfo.expired
+                            ? L('已到期', 'Expired')
+                            : L(`剩 ${billingInfo.remainingDays} 天`, `${billingInfo.remainingDays}d left`)}
+                        </span>
+                      )}
                       {node.os && (
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           · {node.os}
+                          {node.virtualization ? ` ${node.virtualization}` : ''}
+                          {node.arch ? ` · ${node.arch}` : ''}
                         </span>
                       )}
                     </div>
@@ -579,23 +1144,26 @@ export default function ProbeTab({
                 <div
                   className="metric-box"
                   title={L(
-                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} 核` : 'CPU')} · 负载 ${Number(node.load1 || 0).toFixed(2)}`,
-                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} Cores` : 'CPU')} · Load ${Number(node.load1 || 0).toFixed(2)}`
+                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} 核` : 'CPU')} · 负载 ${Number(node.load1 || 0).toFixed(2)} / ${Number(node.load5 || 0).toFixed(2)} / ${Number(node.load15 || 0).toFixed(2)}`,
+                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} Cores` : 'CPU')} · Load ${Number(node.load1 || 0).toFixed(2)} / ${Number(node.load5 || 0).toFixed(2)} / ${Number(node.load15 || 0).toFixed(2)}`
                   )}
                 >
                   <div className="metric-top">
                     <span>CPU</span>
-                    <span className="metric-val">{node.cpuUsage}%</span>
+                    <span className="metric-val">{node.online ? `${node.cpuUsage}%` : '—'}</span>
                   </div>
                   <div className="progress-track">
                     <div
                       className={`progress-fill ${meterTone(node.cpuUsage)}`}
-                      style={{ width: `${node.cpuUsage}%` }}
+                      style={{ width: `${node.online ? node.cpuUsage : 0}%` }}
                     />
                   </div>
                   <div className="metric-sub">
                     {node.cpuCores > 0 ? `${node.cpuCores}C · ` : ''}
                     L {Number(node.load1 || 0).toFixed(2)}
+                    {Number(node.load5 || 0) > 0 || Number(node.load15 || 0) > 0
+                      ? ` / ${Number(node.load5 || 0).toFixed(2)} / ${Number(node.load15 || 0).toFixed(2)}`
+                      : ''}
                   </div>
                 </div>
 
@@ -609,16 +1177,16 @@ export default function ProbeTab({
                 >
                   <div className="metric-top">
                     <span>{L('内存', 'RAM')}</span>
-                    <span className="metric-val">{node.ramUsage}%</span>
+                    <span className="metric-val">{node.online ? `${node.ramUsage}%` : '—'}</span>
                   </div>
                   <div className="progress-track">
                     <div
                       className={`progress-fill ${meterTone(node.ramUsage)}`}
-                      style={{ width: `${node.ramUsage}%` }}
+                      style={{ width: `${node.online ? node.ramUsage : 0}%` }}
                     />
                   </div>
                   <div className="metric-sub">
-                    {node.ramTotal > 0
+                    {node.online && node.ramTotal > 0
                       ? `${formatCompactBytes(node.ramUsed)} / ${formatCompactBytes(node.ramTotal)}`
                       : '—'}
                   </div>
@@ -634,21 +1202,78 @@ export default function ProbeTab({
                 >
                   <div className="metric-top">
                     <span>{L('硬盘', 'Disk')}</span>
-                    <span className="metric-val">{node.diskUsage}%</span>
+                    <span className="metric-val">{node.online ? `${node.diskUsage}%` : '—'}</span>
                   </div>
                   <div className="progress-track">
                     <div
                       className={`progress-fill ${meterTone(node.diskUsage)}`}
-                      style={{ width: `${node.diskUsage}%` }}
+                      style={{ width: `${node.online ? node.diskUsage : 0}%` }}
                     />
                   </div>
                   <div className="metric-sub">
-                    {node.diskTotal > 0
+                    {node.online && node.diskTotal > 0
                       ? `${formatCompactBytes(node.diskUsed)} / ${formatCompactBytes(node.diskTotal)}`
                       : '—'}
                   </div>
                 </div>
               </div>
+
+              {/* 三网延迟（节点每 5 分钟实测河南电信/联通/移动） */}
+              {ispLines.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: 'var(--text-secondary)',
+                      marginBottom: 6,
+                    }}
+                  >
+                    {L('河南三网延迟', 'Henan ISP latency')}
+                    {latencyData?.updatedAt && (
+                      <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: 6 }}>
+                        {formatSlotTimeLabel(Date.parse(latencyData.updatedAt), timezoneOffsetHours)}
+                        {L(' 更新', ' updated')}
+                      </span>
+                    )}
+                  </div>
+                  {ispLines.map((line) => {
+                    const avg = Number(line.avg);
+                    const loss = Number(line.loss || 0);
+                    const valid = Number.isFinite(avg) && !(loss >= 100);
+                    const widthPct = valid ? Math.min(100, Math.max(2, (avg / 300) * 100)) : 0;
+                    return (
+                      <div key={line.name} style={{ marginBottom: 6 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            fontSize: 12,
+                            color: 'var(--text-secondary)',
+                            marginBottom: 3,
+                          }}
+                        >
+                          <span>{line.name}</span>
+                          <span>
+                            <span className={`latency-ms ${latencyTone(valid ? avg : null, loss)}`}>
+                              {valid ? `${Math.round(avg)} ms` : '—'}
+                            </span>
+                            <span className={`latency-loss ${lossTone(loss)}`} style={{ marginLeft: 8 }}>
+                              {L(`丢包 ${loss}%`, `Loss ${loss}%`)}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="progress-track">
+                          <div
+                            className={`progress-fill ${valid ? latencyTone(avg, loss) : 'bad'}`}
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {latencyLines.length > 0 && (
                 <div className="latency-list">
@@ -782,7 +1407,7 @@ export default function ProbeTab({
                 }}
               >
                 <span>
-                  ↑ {formatSpeed(node.netUp)} · ↓ {formatSpeed(node.netDown)}
+                  ↑ {node.online ? formatSpeed(node.netUp) : '—'} · ↓ {node.online ? formatSpeed(node.netDown) : '—'}
                 </span>
                 <span style={{ color: 'var(--text-muted)' }}>
                   {L('总计', 'Total')} ↑{formatBytes(node.totalUp)} / ↓{formatBytes(node.totalDown)}
@@ -806,7 +1431,7 @@ export default function ProbeTab({
                   <div>{L('架构：', 'Arch: ')}{node.arch || L('未知', 'Unknown')} {node.virtualization ? `(${node.virtualization})` : ''}</div>
                   <div>{L('内存：', 'RAM: ')}{formatBytes(node.ramUsed)} / {formatBytes(node.ramTotal)}</div>
                   <div>{L('硬盘：', 'Disk: ')}{formatBytes(node.diskUsed)} / {formatBytes(node.diskTotal)}</div>
-                  <div>Load1: {node.load1}</div>
+                  <div>Load1/5/15: {node.load1} / {node.load5 ?? 0} / {node.load15 ?? 0}</div>
                   <div>
                     {L('标签：', 'Tags: ')}{node.tags?.length ? node.tags.join(' · ') : L('无', 'None')}
                   </div>

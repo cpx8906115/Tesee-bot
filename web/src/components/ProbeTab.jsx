@@ -313,6 +313,39 @@ export default function ProbeTab({
   const [expandedId, setExpandedId] = useState(null);
   const [activeSlotKey, setActiveSlotKey] = useState('');
   const [latencyData, setLatencyData] = useState(null);
+  // 手动改名（仅面板显示）：本地 state 为准，保存后直接更新，不等 bootstrap 刷新
+  const [nodeNames, setNodeNames] = useState(() => probeConfig?.nodeNames || {});
+  const [editingUuid, setEditingUuid] = useState(null);
+  const [draftName, setDraftName] = useState('');
+  const [savingName, setSavingName] = useState(false);
+  const namesSyncedRef = useRef(false);
+  const displayName = (node) => nodeNames[node.uuid] || nodeNames[node.name] || node.name;
+  useEffect(() => {
+    if (namesSyncedRef.current) return;
+    const next = probeConfig?.nodeNames;
+    if (next && typeof next === 'object') {
+      setNodeNames(next);
+      namesSyncedRef.current = true;
+    }
+  }, [probeConfig?.nodeNames]);
+
+  const saveNodeName = async (node) => {
+    const next = String(draftName || '').trim().slice(0, 32);
+    const updated = { ...nodeNames };
+    if (next && next !== node.name) updated[node.uuid] = next;
+    else delete updated[node.uuid];
+    setSavingName(true);
+    try {
+      const res = await apiRequest('/api/admin/probe/names', { method: 'PUT', body: { names: updated } });
+      setNodeNames(res?.nodeNames || updated);
+      setEditingUuid(null);
+      onToast(L('已改名', 'Renamed'));
+    } catch (err) {
+      onToast(err?.message || L('改名失败，请稍后重试', 'Rename failed, please try again later'));
+    } finally {
+      setSavingName(false);
+    }
+  };
   const [fxRate, setFxRate] = useState(null);
   const historyRef = useRef([]);
   const [, setHistoryTick] = useState(0);
@@ -518,7 +551,7 @@ export default function ProbeTab({
       });
     }
     const q = searchText.trim().toLowerCase();
-    if (q) list = list.filter((n) => String(n.name || '').toLowerCase().includes(q));
+    if (q) list = list.filter((n) => `${n.name || ''} ${displayName(n)}`.toLowerCase().includes(q));
     const sorted = [...list];
     if (sortKey === 'cpu') sorted.sort((a, b) => Number(b.cpuUsage || 0) - Number(a.cpuUsage || 0));
     else if (sortKey === 'ram') sorted.sort((a, b) => Number(b.ramUsage || 0) - Number(a.ramUsage || 0));
@@ -531,10 +564,10 @@ export default function ProbeTab({
       };
       sorted.sort((a, b) => daysOf(a) - daysOf(b));
     } else {
-      sorted.sort((a, b) => Number(b.online) - Number(a.online) || String(a.name).localeCompare(String(b.name)));
+      sorted.sort((a, b) => Number(b.online) - Number(a.online) || displayName(a).localeCompare(displayName(b)));
     }
     return sorted;
-  }, [nodes, selectedRegion, statusFilter, searchText, sortKey, billingByNode]);
+  }, [nodes, selectedRegion, statusFilter, searchText, sortKey, billingByNode, nodeNames]);
 
   const filledSegments =
     summary.total > 0 ? Math.round((summary.online / summary.total) * 10) : 0;
@@ -999,7 +1032,7 @@ export default function ProbeTab({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ fontSize: 17 }}>{node.region || '🖥️'}</span>
                   <span style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {node.name}
+                    {displayName(node)}
                   </span>
                   <span
                     style={{
@@ -1064,15 +1097,43 @@ export default function ProbeTab({
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div className="row-title" style={{ fontSize: 15 }}>
-                      <span
-                        style={{
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {node.name}
-                      </span>
+                      {isAdmin && editingUuid === node.uuid ? (
+                        <span onClick={(e) => e.stopPropagation()} style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
+                          <input
+                            value={draftName}
+                            onChange={(e) => setDraftName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveNodeName(node);
+                              if (e.key === 'Escape') setEditingUuid(null);
+                            }}
+                            maxLength={32}
+                            placeholder={node.name}
+                            autoFocus
+                            style={{ minWidth: 0, flex: 1, fontSize: 14, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--text-muted)', background: 'transparent', color: 'inherit' }}
+                          />
+                          <button onClick={(e) => { e.stopPropagation(); saveNodeName(node); }} disabled={savingName} style={{ flexShrink: 0, cursor: 'pointer', background: 'none', border: 'none', padding: 0 }} title={L('保存', 'Save')}>✓</button>
+                          <button onClick={(e) => { e.stopPropagation(); setEditingUuid(null); }} style={{ flexShrink: 0, cursor: 'pointer', background: 'none', border: 'none', padding: 0 }} title={L('取消', 'Cancel')}>✕</button>
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {displayName(node)}
+                          {isAdmin && (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setEditingUuid(node.uuid); setDraftName(displayName(node)); }}
+                              style={{ marginLeft: 6, cursor: 'pointer', background: 'none', border: 'none', padding: 0, fontSize: 12, opacity: 0.6 }}
+                              title={L('改名', 'Rename')}
+                            >
+                              ✏️
+                            </button>
+                          )}
+                        </span>
+                      )}
                     </div>
                     <div className="row-desc" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                       <span style={{ color: node.online ? 'var(--green)' : 'var(--red)', fontWeight: 600, flexShrink: 0 }}>

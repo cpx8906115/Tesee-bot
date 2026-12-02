@@ -26,6 +26,7 @@ import {
   LEVELS,
   loadPanelConfig,
   loadWallpaperConfigFast,
+  normalizeNodeNamesMap,
   sanitizeAdminConfig,
   sanitizePublicConfig,
   savePanelConfig,
@@ -1116,6 +1117,15 @@ export async function handleApiRequest(request, env, url, ctx = null) {
         includeSlots: false,
       });
       return json({ ok: !result.error, ...result }, result.error ? 400 : 200);
+    }
+
+    // PUT /api/admin/probe/names — 手动改节点名：{ names: { "<uuid 或原名>": "显示名" } }
+    // 只替换整张 nodeNames 映射，不动其他配置；显示名仅面板展示，不影响延迟匹配与计费。
+    if (path === '/api/admin/probe/names' && method === 'PUT') {
+      const body = await readJsonBody(request);
+      const names = normalizeNodeNamesMap(body?.names);
+      const saved = await savePanelConfig(env, { probe: { nodeNames: names } });
+      return json({ ok: true, nodeNames: saved.probe.nodeNames });
     }
 
     // POST /api/admin/probe/alert-test — send a test probe alert via the active inbox mode (3/min)

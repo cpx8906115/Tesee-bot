@@ -442,6 +442,7 @@ export const DEFAULT_CONFIG = {
     publicUrl: '',
     latencyUrl: '', // 三网延迟 JSON 地址（为空时用默认值）；数据由节点上的探测脚本定时生成
     nodeBilling: {}, // 按节点名/uuid 覆盖计费：{ "节点名": { price, currency, billingCycle, expiredAt, autoRenewal } }
+    nodeNames: {}, // 手动改名（仅面板显示，不影响延迟匹配与计费）：{ "节点 uuid 或原名": "显示名" }
     apiKey: '',
     title: '节点探针',
     cacheTtlSeconds: 15,
@@ -722,6 +723,19 @@ export function normalizeNodeBillingMap(raw) {
   return out;
 }
 
+// 手动改名：{ "节点 uuid 或原名": "显示名" }；显示名截断 32 字符，空值丢弃（恢复原名由调用方删键）
+export function normalizeNodeNamesMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [key, val] of Object.entries(raw).slice(0, 200)) {
+    const k = String(key || '').trim().slice(0, 128);
+    const v = String(val || '').trim().slice(0, 32);
+    if (!k || !v) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 function normalizeAllowDomain(raw) {
   let s = String(raw || '').trim().toLowerCase();
   if (!s) return '';
@@ -854,6 +868,7 @@ export function mergeConfig(base, override) {
     cloned.probe.alerts = normalizeProbeAlerts(DEFAULT_PROBE_ALERTS, cloned.probe.alerts);
     cloned.probe.latencyUrl = normalizeLatencyUrl(cloned.probe.latencyUrl);
     cloned.probe.nodeBilling = normalizeNodeBillingMap(cloned.probe.nodeBilling);
+    cloned.probe.nodeNames = normalizeNodeNamesMap(cloned.probe.nodeNames);
     cloned.pmBot.chatRetentionDays = normalizeChatRetentionDays(cloned.pmBot?.chatRetentionDays);
     cloned.pmBot.probation = normalizeProbation(DEFAULT_PROBATION, cloned.pmBot?.probation);
     cloned.music = normalizeMusic(DEFAULT_MUSIC, cloned.music);
@@ -882,6 +897,7 @@ export function mergeConfig(base, override) {
   mergedProbe.provider = PROBE_PROVIDER_IDS.includes(mergedProbe.provider) ? mergedProbe.provider : 'komari';
   mergedProbe.latencyUrl = normalizeLatencyUrl(mergedProbe.latencyUrl);
   mergedProbe.nodeBilling = normalizeNodeBillingMap(mergedProbe.nodeBilling);
+  mergedProbe.nodeNames = normalizeNodeNamesMap(mergedProbe.nodeNames);
   const mergedProfile = {
     ...base.profile,
     ...(override.profile || {}),
@@ -1408,6 +1424,7 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
           configured: Boolean(config.probe.url || config.probe.demoMode),
           publicUrl: config.probe.publicUrl || config.probe.url || '',
           latencyUrl: normalizeLatencyUrl(config.probe.latencyUrl),
+          nodeNames: normalizeNodeNamesMap(config.probe.nodeNames),
           title: config.probe.title,
           demoMode: Boolean(config.probe.demoMode),
           visibility: config.probe.visibility === 'private' ? 'private' : 'public',

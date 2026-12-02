@@ -42,7 +42,8 @@ DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
 - 单文件 `app.py`，纯 Python 标准库，不用 pip。
 - 轮询线程 60 秒一轮 → 写 SQLite（`/opt/stockping/stockping.db`，
   `products` + `events` + `meta` 三张表）→ HTTP 服务读库返回。
-- 只有状态在 `sold_out` ↔ `available` 之间变化才记事件，
+- 只有状态在 `sold_out` ↔ 有货（原生抓取写 `available`、上游透传写
+  `in_stock`，两者都算）之间变化才记事件，
   新发现的产品不记事件（`last_change` 为空）。
 - 服务：`stockping.service`（`systemctl status stockping`），
   监听 `127.0.0.1:8899`，公网走 Cloudflare Tunnel（`stock.899215.xyz`）。

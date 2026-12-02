@@ -334,7 +334,7 @@ def init_cursor():
 def handle_event(state, event):
     pid = event.get('id')
     merchant = event.get('merchant') or ''
-    if event.get('type') == 'soldout':
+    if event.get('type') == 'sold_out':
         state['status'][pid] = 'sold_out'
         return
     if event.get('type') != 'restock':

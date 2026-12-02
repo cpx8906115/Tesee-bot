@@ -22,7 +22,7 @@
   - 其余 38 家：走公开 StockPing API（https://stockping.meowvps.com）
     做上游，每家一个请求按 merchant 拉产品，原样透传；上游挂了
     本轮就保留旧数据，DMIT/Zgo 不受影响。
-  - 只有状态在 sold_out <-> available 之间变化时才记事件；
+  - 只有状态在 sold_out <-> 有货（available / in_stock）之间变化时才记事件；
     新发现的产品不记事件（last_change 为空，和 StockPing 一致）。
   - 购买链接带用户自己的 AFF：DMIT aff 30126，ZgoCloud affid 2177，
     GreenCloud aff 10585（追加 ?aff=10585 到产品链接上），
@@ -498,9 +498,12 @@ def upsert_products(products, now):
                 (p['id'],)).fetchone()
             if cur2:
                 last_change = cur2['last_change']
-            if (old in ('sold_out', 'available')
-                    and new in ('sold_out', 'available') and old != new):
-                etype = 'restock' if new == 'available' else 'sold_out'
+            # 原生抓取（DMIT/Zgo）有货写 available，上游透传写 in_stock，
+            # 两者都算有货；只认 available 会漏掉上游 38 家的全部补货事件
+            in_stock_states = ('available', 'in_stock')
+            if ((old == 'sold_out' and new in in_stock_states)
+                    or (old in in_stock_states and new == 'sold_out')):
+                etype = 'restock' if new in in_stock_states else 'sold_out'
                 conn.execute(
                     'INSERT INTO events (ts, type, product_id) VALUES (?, ?, ?)',
                     (now, etype, p['id']))

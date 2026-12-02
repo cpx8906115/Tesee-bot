@@ -487,12 +487,12 @@ export default function ProbeTab({
       }
       if (info.remainingDays !== null && info.remainingDays !== undefined && !info.expired) {
         if (!nearest || info.remainingDays < nearest.days) {
-          nearest = { days: info.remainingDays, name: n.name, dateText: info.expiryDateText };
+          nearest = { days: info.remainingDays, name: displayName(n), dateText: info.expiryDateText };
         }
       }
     });
     return { monthly, remaining, nearest, hasBilling };
-  }, [nodes, timezoneOffsetHours]);
+  }, [nodes, timezoneOffsetHours, nodeNames]);
 
   const topCpuNode = useMemo(() => {
     let best = null;
@@ -684,7 +684,7 @@ export default function ProbeTab({
         </span>
         {topCpuNode && (
           <span>
-            {L('CPU 最高', 'Top CPU')} {topCpuNode.name} {Number(topCpuNode.cpuUsage || 0).toFixed(1)}%
+            {L('CPU 最高', 'Top CPU')} {displayName(topCpuNode)} {Number(topCpuNode.cpuUsage || 0).toFixed(1)}%
           </span>
         )}
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>

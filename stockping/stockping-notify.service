@@ -1,0 +1,15 @@
+[Unit]
+Description=StockPing minimal real-time push (Telegram alerts)
+After=network-online.target stockping.service
+Wants=network-online.target
+Requires=stockping.service
+
+[Service]
+Type=simple
+EnvironmentFile=/opt/stockping/notify.env
+ExecStart=/usr/bin/python3 /opt/stockping/notify.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

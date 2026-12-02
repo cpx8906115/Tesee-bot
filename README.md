@@ -401,6 +401,12 @@ RosePanel Bot **免费、开源、零数据收集**。<br />
 
 ---
 
+## 📦 StockPing 补货监控
+
+本仓库还包含一套独立的 VPS 补货监控（`stockping/`，Python 标准库单文件服务 + Telegram 实时推送）：40 家商家、约 1700 款产品，补货即推卡片到 Telegram（带自己的 affiliate 链接）。与面板机器人无关，部署见 [`stockping/README.md`](stockping/README.md)。
+
+---
+
 <div align="center">
   <br />
   <img src="docs/assets/stickers/star.webp" width="20" height="20" align="absmiddle" /> <b>如果这个项目对您有帮助，请给个 Star 支持一下！</b> <img src="docs/assets/stickers/sakura.webp" width="20" height="20" align="absmiddle" /><br /><br />

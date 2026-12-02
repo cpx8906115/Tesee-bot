@@ -14,9 +14,9 @@
   GET /v1/stream?since=0                  SSE 实时推送
 
 数据源：
-  - DMIT：VPSMap（dmit.io 对机房 IP 返回 403，只能走 VPSMap；
-    VPSMap 每 10-15 分钟更新一次，所以 DMIT 的 source_delay_s=600。
-    行里的 "DMIT · #253" 就是 DMIT 官方 pid，可直接拼加购链接。）
+  - DMIT：公开 StockPing API 上游优先（重点款编号/价格核对通过才用），
+    上游不可用或核对失败时自动切 VPSMap 备用；购买链接始终换成
+    用户自己的 AFF。VPSMap 每 10-15 分钟更新一次，只作备用。
   - ZgoCloud：官网 clients.zgovps.com 直接读（HTTP 200），按钮
     Out of stock! / Continue 即库存状态；特价页一起扫。
   - 其余 38 家：走公开 StockPing API（https://stockping.meowvps.com）
@@ -69,7 +69,7 @@ UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
 # 商家配置：轮询间隔（秒）、源站自身延迟（秒）
 MERCHANTS = [
     {'id': 'dmit', 'name': 'DMIT', 'poll_interval_s': POLL_INTERVAL,
-     'source_delay_s': 600, 'source': 'VPSMap'},
+     'source_delay_s': 0, 'source': 'StockPing 上游（VPSMap 备用）'},
     {'id': 'zgovps', 'name': 'ZgoCloud', 'poll_interval_s': POLL_INTERVAL,
      'source_delay_s': 0, 'source': '官网直读'},
 ]
@@ -291,8 +291,8 @@ def spec_text_of(spec):
     return head or None
 
 
-def fetch_dmit_products():
-    """VPSMap -> DMIT 产品列表（StockPing 形状），失败返回 None。"""
+def fetch_dmit_vpsmap_products():
+    """VPSMap -> DMIT 产品列表（备用源），失败返回 None。"""
     rows = []
     for url in DMIT_URLS:
         html = fetch(url)
@@ -330,7 +330,7 @@ def fetch_dmit_products():
             'in_stock': True if r['status'] == 'available' else
                         (False if r['status'] == 'sold_out' else None),
             'stock_qty': None, 'spec': spec, 'spec_text': spec_text,
-            'price': price, 'url': url})
+            'price': price, 'url': url, '_source': 'vpsmap'})
     return products
 
 
@@ -378,7 +378,8 @@ def fetch_zgo_products():
     return products
 
 
-FETCHERS = {'dmit': fetch_dmit_products, 'zgovps': fetch_zgo_products}
+FETCHERS = {'dmit': fetch_dmit_vpsmap_products,
+            'zgovps': fetch_zgo_products}
 
 
 def fetch_stockping_products(mid):
@@ -412,6 +413,59 @@ def fetch_stockping_products(mid):
 
 for _mid, _name in SP_MERCHANTS:
     FETCHERS[_mid] = (lambda m: (lambda: fetch_stockping_products(m)))(_mid)
+
+
+def normalize_dmit_upstream(products):
+    """校验并归一化上游 DMIT 数据；重点款对不上就返回 None 走备用源。"""
+    if not products:
+        return None
+    by_id = {p.get('id'): p for p in products}
+    for pid, (kname, _line, monthly, _spec, _stext) in DMIT_KNOWN.items():
+        p = by_id.get(f'dmit:{pid}')
+        price = (p or {}).get('price') or {}
+        if (not p or p.get('name') != kname
+                or p.get('status') not in ('sold_out', 'in_stock',
+                                           'available', 'preorder',
+                                           'unknown')
+                or price.get('amount') != monthly
+                or price.get('currency') != 'USD'
+                or price.get('cycle') != 'month'):
+            log(f'dmit 上游重点款 dmit:{pid} 核对失败，切 VPSMap 备用')
+            return None
+    out = []
+    for p in products:
+        try:
+            pid = int(str(p['id']).split(':', 1)[1])
+        except Exception:
+            log(f"dmit 上游产品编号异常 {p.get('id')}，切 VPSMap 备用")
+            return None
+        q = dict(p)
+        q['merchant'] = 'dmit'
+        q['merchant_name'] = 'DMIT'
+        q['url'] = dmit_buy_url(pid)
+        q['_source'] = 'upstream'
+        if pid in DMIT_KNOWN:
+            kname, line, monthly, spec, stext = DMIT_KNOWN[pid]
+            q['name'] = kname
+            q['line'] = line
+            q['price'] = {'amount': monthly, 'currency': 'USD',
+                          'cycle': 'month', 'text': f'${monthly:g}/月'}
+            q['spec'] = spec
+            q['spec_text'] = stext
+        out.append(q)
+    return out
+
+
+def fetch_dmit_products():
+    """DMIT 上游优先；上游不可用或重点款核对失败时切 VPSMap 备用。"""
+    upstream = normalize_dmit_upstream(fetch_stockping_products('dmit'))
+    if upstream:
+        return upstream
+    log('dmit 上游不可用，本轮使用 VPSMap 备用源')
+    return fetch_dmit_vpsmap_products()
+
+
+FETCHERS['dmit'] = fetch_dmit_products
 
 
 # ---------------- SQLite：产品表 + 事件表 ----------------
@@ -492,6 +546,16 @@ def upsert_products(products, now):
                 continue
             old = cur['status']
             new = p['status']
+            # VPSMap 是延迟备用源：它说售罄、而当前状态有货时，多半是
+            # 旧数据。保留有货状态，避免上游恢复后同一补货重复提醒。
+            if (p.get('merchant') == 'dmit'
+                    and p.get('_source') == 'vpsmap'
+                    and old in ('available', 'in_stock')
+                    and new == 'sold_out'):
+                p = dict(p)
+                p['status'] = old
+                p['in_stock'] = True
+                new = old
             last_change = None
             cur2 = conn.execute(
                 'SELECT last_change FROM products WHERE id=?',
@@ -604,7 +668,11 @@ def poll_once():
         added, events = upsert_products(products, now)
         set_meta(f'last_checked:{mid}', now)
         set_meta(f'last_poll_ok:{mid}', now)
-        log(f'{mid}: {len(products)} 款，新增 {added}，事件 {events}')
+        source = products[0].get('_source') if products else None
+        if source:
+            set_meta(f'source:{mid}', source)
+        log(f'{mid}: {len(products)} 款，新增 {added}，事件 {events}'
+            + (f'，源 {source}' if source else ''))
 
 
 def poll_loop():
@@ -638,7 +706,7 @@ USAGE = """StockPing 最小版 —— 40 家商家库存 API（自建）
   GET /v1/stream
       SSE 实时推送
 
-数据源：DMIT 走 VPSMap（10-15 分钟延迟），ZgoCloud 官网直读，
+数据源：DMIT 走公开 StockPing API 上游优先、VPSMap 备用，ZgoCloud 官网直读，
 其余 38 家走公开 StockPing API 做上游。
 返回的购买链接：DMIT/ZgoCloud/GreenCloud/NovixLink 带用户自己的 AFF，其余用原链接。
 """
@@ -735,13 +803,18 @@ class Handler(BaseHTTPRequestHandler):
                 d['products'] += 1
                 if p.get('in_stock'):
                     d['in_stock'] += 1
+            source = m['source']
+            source_delay_s = m['source_delay_s']
+            if mid == 'dmit' and get_meta('source:dmit') == 'vpsmap':
+                source = 'VPSMap（备用）'
+                source_delay_s = 600
             out.append({
                 'id': mid, 'name': m['name'],
                 'products': len(products),
                 'in_stock': sum(1 for p in products if p.get('in_stock')),
                 'poll_interval_s': m['poll_interval_s'],
-                'source_delay_s': m['source_delay_s'],
-                'source': m['source'],
+                'source_delay_s': source_delay_s,
+                'source': source,
                 'last_checked': last, 'online': online,
                 'lines': list(lines.values()),
             })

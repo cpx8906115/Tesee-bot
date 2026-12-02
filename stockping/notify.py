@@ -212,7 +212,7 @@ def card_text(provider, product):
     parts = [f'🚨 {provider} 补货', '',
              f'商家： {mname}']
     if meta.get('domain_date'):
-        parts.append(f"域名： {fmt_date(meta['domain_date'])}")
+        parts.append(f"时间： {fmt_date(meta['domain_date'])}")
     if meta.get('has_channel'):
         parts.append('频道： 存在独立频道')
     series = pmeta.get('series') or series_text(product)

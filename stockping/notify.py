@@ -49,6 +49,27 @@ ZGO_LINES = {
     'special-offer': 'CN2 GIA+9929+CMIN2',
 }
 
+# 卡片补充信息（对齐补货频道卡片的模板；只写核实过的，
+# 数据源没有、又没核实的字段直接不显示，绝不编）
+MERCHANT_META = {
+    # 中文名 / 域名注册日（RDAP 核实）/ 有没有独立 TG 频道 / 经营范围
+    'novix': {'alias': '诺联', 'domain_date': '2025-04-15',
+              'has_channel': True, 'scope': ['住宅IP']},
+}
+PRODUCT_META = {
+    # 系列描述 / 介绍全文覆盖 / 测试 IP / 回程优化标注
+    'novix:55': {
+        'series': '德国IDC机房IP回程中国优化VPS',
+        'detail': ['1 vCPU 核心', '768 MB DDR4 内存', '10 GB RAID10 SSD 硬盘',
+                   '100 Mbps 峰值上行带宽', '100 Mbps 峰值下行带宽',
+                   '500 GB 每月双向流量', '1x 独享广播IDC 机房IPv4',
+                   '测试IP：189.24.99.2', '镜子：☁️全球Tier-1 骨干网络',
+                   '✅中国大陆回程连接优化'],
+    },
+    'novix:59': {'test_ip': '38.133.154.2',
+                 'route_note': '✅中国大陆回程连接优化'},
+}
+
 
 def log(msg):
     print(time.strftime('%Y-%m-%d %H:%M:%S'), msg, flush=True)
@@ -61,46 +82,6 @@ def fmt_ts(iso):
         return iso[5:10] + ' ' + iso[11:16]
     except Exception:
         return ''
-
-
-def fmt_spec(spec):
-    spec = spec or {}
-    cpu = spec.get('cpu')
-    ram_mb = spec.get('ram_mb')
-    disk_gb = spec.get('disk_gb')
-    dtype = (spec.get('disk_type') or '').strip()
-    if isinstance(ram_mb, int) and ram_mb >= 1024:
-        ram = f'{ram_mb // 1024}GB'
-    elif isinstance(ram_mb, int):
-        ram = f'{ram_mb}MB'
-    else:
-        ram = ''
-    parts = []
-    if cpu:
-        parts.append(f'{cpu}核')
-    if ram:
-        parts.append(ram)
-    if disk_gb:
-        parts.append(f'{disk_gb}GB {dtype}'.strip())
-    return ' · '.join(parts)
-
-
-def fmt_net(spec):
-    spec = spec or {}
-    port = spec.get('port_mbps')
-    traffic = spec.get('traffic_gb')
-    bits = []
-    if isinstance(port, int) and port >= 1000:
-        bits.append(f'端口 {port // 1000}Gbps')
-    elif isinstance(port, int):
-        bits.append(f'端口 {port}Mbps')
-    if spec.get('traffic_unlimited'):
-        bits.append('流量 不限')
-    elif isinstance(traffic, int) and traffic >= 1024:
-        bits.append(f'流量 {round(traffic / 1024, 2):g}TB/月')
-    elif isinstance(traffic, int):
-        bits.append(f'流量 {traffic}GB/月')
-    return ' · '.join(bits)
 
 
 def price_numbers(product):
@@ -181,9 +162,41 @@ def series_text(product):
     return line.upper()
 
 
+CYCLE_WORD = {'month': 'Monthly', 'monthly': 'Monthly',
+              'year': 'Annually', 'annual': 'Annually',
+              'annually': 'Annually', 'quarter': 'Quarterly',
+              'quarterly': 'Quarterly', 'half': 'Semi-Annually',
+              'semiannual': 'Semi-Annually', 'semi-annual': 'Semi-Annually'}
+CURR_SYMBOL = {'CAD': 'C$', 'USD': '$', 'EUR': '€', 'GBP': '£',
+               'CNY': '¥', 'JPY': '¥', 'AUD': 'A$', 'HKD': 'HK$'}
+
+
+def fmt_price(product):
+    """C$4.99 CAD / Monthly（频道卡片的价格写法）。"""
+    pr = product.get('price') or {}
+    amt = pr.get('amount')
+    if amt is None:
+        return pr.get('text') or ''
+    cur = (pr.get('currency') or '').upper()
+    price = f"{CURR_SYMBOL.get(cur, '')}{amt:.2f} {cur}".strip()
+    word = CYCLE_WORD.get((pr.get('cycle') or '').lower(), '')
+    return f'{price} / {word}' if word else price
+
+
+def fmt_date(iso_date):
+    """2025-04-15 -> 2025年04月15日。"""
+    try:
+        y, m, d = iso_date.split('-')
+        return f'{y}年{m}月{d}日'
+    except Exception:
+        return iso_date or ''
+
+
 def card_text(provider, product):
     merchant = product['merchant']
-    price = (product.get('price') or {}).get('text') or ''
+    meta = MERCHANT_META.get(merchant, {})
+    pmeta = PRODUCT_META.get(product.get('id') or '', {})
+    price = fmt_price(product)
     qty = product.get('stock_qty')
     stock = f'{qty} 可用' if isinstance(qty, int) else '有货'
     checked = fmt_ts(product.get('last_checked') or '')
@@ -193,23 +206,40 @@ def card_text(provider, product):
         when = f'检测于 {checked} · 上次变化 {changed}'
     elif checked:
         when = f'检测于 {checked}'
+    mname = product.get('merchant_name') or merchant
+    if meta.get('alias'):
+        mname += f" | {meta['alias']}"
     parts = [f'🚨 {provider} 补货', '',
-             f"商家： {product.get('merchant_name') or merchant}"]
-    route = line_text(product) if merchant in ('dmit', 'zgovps') else ''
-    if merchant not in ('dmit', 'zgovps'):
-        series = series_text(product)
-        if series:
-            parts.append(f'系列： {series}')
+             f'商家： {mname}']
+    if meta.get('domain_date'):
+        parts.append(f"域名： {fmt_date(meta['domain_date'])}")
+    if meta.get('has_channel'):
+        parts.append('频道： 存在独立频道')
+    series = pmeta.get('series') or series_text(product)
+    if series:
+        parts.append(f'系列： {series}')
     parts.append(f"产品： {product['name']}")
     parts.append(f'库存： {stock}')
     parts.append(f'价格： {price}')
-    lines = spec_lines(product.get('spec'), product.get('spec_text'))
+    detail = pmeta.get('detail')
+    lines = list(detail) if detail else spec_lines(
+        product.get('spec'), product.get('spec_text'))
+    if pmeta.get('test_ip'):
+        lines.append(f"测试IP：{pmeta['test_ip']}")
+    if pmeta.get('route_note'):
+        lines.append(pmeta['route_note'])
     if lines:
         parts.append('')
         parts.append('介绍：')
         parts.extend(lines)
+    route = line_text(product) if merchant in ('dmit', 'zgovps') else ''
     if route:
         parts.append(f'线路： {route}')
+    scope = meta.get('scope')
+    if scope:
+        parts.append('')
+        parts.append('经营范围：')
+        parts.extend(f'• {s}' for s in scope)
     if when:
         parts.append('')
         parts.append(f'🕐 {when}')

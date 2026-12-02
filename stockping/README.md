@@ -46,9 +46,9 @@ DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
   新发现的产品不记事件（`last_change` 为空）。
 - 服务：`stockping.service`（`systemctl status stockping`），
   监听 `127.0.0.1:8899`，公网走 Cloudflare Tunnel（`stock.899215.xyz`）。
-- 返回的购买链接：DMIT/ZgoCloud/GreenCloud 带用户自己的 AFF（DMIT aff 30126，
-  ZgoCloud affid 2177，GreenCloud aff 10585，追加 `?aff=10585` 到产品链接上）；
-  其余 37 家用上游给的原链接。
+- 返回的购买链接：DMIT/ZgoCloud/GreenCloud/NovixLink 带用户自己的 AFF（DMIT aff 30126，
+  ZgoCloud affid 2177，GreenCloud aff 10585，NovixLink aff 779，追加到产品链接上）；
+  其余 36 家用上游给的原链接。
   实时推送是另一个服务 `notify.py`（见下）。
 
 ## 怎么加一家商家
@@ -75,7 +75,12 @@ DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
 - 只盯的 9 款 DMIT/ZgoCloud（`WATCH_IDS`）：卡片带 aff 下单按钮。
 - 其余 38 家：只报便宜货——月付 ≤ $5 或年付等价 ≤ $30（金额不分币种）；
   DMIT/ZgoCloud 跳过（走 aff，不重复报）。卡片用产品自己的购买链接，
-  地点栏显示商家名 + 线路。
+  样式对齐补货频道卡片：商家（含中文名）/ 域名注册日 / 频道 / 系列 /
+  产品 / 库存 / 价格 + 介绍 + 线路（DMIT/Zgo）+ 经营范围 + 检测时间，
+  下单按钮带 aff。中文名、域名注册日、频道、经营范围、测试 IP、
+  回程优化这些数据源没有的字段，写在 notify.py 的
+  `MERCHANT_META` / `PRODUCT_META` 里，只写核实过的；
+  不知道的字段直接不显示。
 
 状态记在 `/opt/stockping/notify-state.json`（一个游标 + 各产品上次状态）。
 收件人（本人私聊 + TG 群）和 bot token 都不在代码里：token 在

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""StockPing 最小版：36 家商家库存 API（自建，纯标准库，无需 pip）。
+"""StockPing 最小版：40 家商家库存 API（自建，纯标准库，无需 pip）。
 
 用法：
   python3 app.py            # 监听 127.0.0.1:8899，轮询 60 秒一轮
@@ -19,7 +19,7 @@
     行里的 "DMIT · #253" 就是 DMIT 官方 pid，可直接拼加购链接。）
   - ZgoCloud：官网 clients.zgovps.com 直接读（HTTP 200），按钮
     Out of stock! / Continue 即库存状态；特价页一起扫。
-  - 其余 34 家：走公开 StockPing API（https://stockping.meowvps.com）
+  - 其余 38 家：走公开 StockPing API（https://stockping.meowvps.com）
     做上游，每家一个请求按 merchant 拉产品，原样透传；上游挂了
     本轮就保留旧数据，DMIT/Zgo 不受影响。
   - 只有状态在 sold_out <-> available 之间变化时才记事件；
@@ -74,7 +74,7 @@ MERCHANTS = [
      'source_delay_s': 0, 'source': '官网直读'},
 ]
 
-# 其余 34 家走公开 StockPing 做上游（id, 显示名）
+# 其余 38 家走公开 StockPing 做上游（id, 显示名）
 SP_MERCHANTS = [
     ('aaitr', 'Aaitr'), ('akko', 'AkkoCloud'), ('aethercloud', 'AetherCloud'),
     ('attvps', 'ATTVPS'), ('backwaves', 'Backwaves'),
@@ -615,7 +615,7 @@ def poll_loop():
 
 # ---------------- HTTP API ----------------
 
-USAGE = """StockPing 最小版 —— 36 家商家库存 API（自建）
+USAGE = """StockPing 最小版 —— 40 家商家库存 API（自建）
 免费，无需 key，全部是 GET，返回 JSON（UTF-8）；时间是北京时间（+08:00）
 
   GET /v1/merchants
@@ -636,8 +636,8 @@ USAGE = """StockPing 最小版 —— 36 家商家库存 API（自建）
       SSE 实时推送
 
 数据源：DMIT 走 VPSMap（10-15 分钟延迟），ZgoCloud 官网直读，
-其余 34 家走公开 StockPing API 做上游。
-返回的购买链接：DMIT/ZgoCloud/GreenCloud 带用户自己的 AFF，其余用原链接。
+其余 38 家走公开 StockPing API 做上游。
+返回的购买链接：DMIT/ZgoCloud/GreenCloud/NovixLink 带用户自己的 AFF，其余用原链接。
 """
 
 

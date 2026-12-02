@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="RosePanel Bot Banner" width="100%" />
+<img src="docs/assets/banner.svg" alt="Tesee Banner" width="100%" />
 
 **免建群即可收发私信、在面板里直接聊天发图的防广告 Telegram 机器人。**  
 支持手机 / 折叠屏 / iPad / 桌面全端双栏 · 0.2 秒启动个人面板 · Cloudflare Workers 免费部署。
@@ -136,7 +136,7 @@
 ## <img src="docs/assets/stickers/rose.webp" width="24" height="24" align="absmiddle" /> 五层防骚扰架构 & 5 种人机验证
 
 <div align="center">
-  <img src="docs/assets/shield-5layers.png" alt="RosePanel 五层防广告护盾思维导图：CAS 联防、风险去混淆、5 种人机验证与蜜罐、新访客观察期审核、防编辑偷改守卫" width="100%" />
+  <img src="docs/assets/shield-5layers.png" alt="Tesee 五层防广告护盾思维导图：CAS 联防、风险去混淆、5 种人机验证与蜜罐、新访客观察期审核、防编辑偷改守卫" width="100%" />
   <br /><br />
   <img src="docs/assets/duo/showcase-curve-verify.webp" alt="v2.3.0 本地自托管曲线缺口拖拽验证：浅色待拖与暗黑拼合通过" width="88%" />
 </div>
@@ -207,7 +207,7 @@
 仓库根目录内置标准 **[AGENTS.md](AGENTS.md)**，把仓库丢给 AI 助手直接说：
 
 ```text
-请阅读仓库里的 AGENTS.md，先询问我需要开启哪些模块（或选择轻量化安装），再帮我一步步部署 RosePanel Bot。
+请阅读仓库里的 AGENTS.md，先询问我需要开启哪些模块（或选择轻量化安装），再帮我一步步部署 Tesee。
 ```
 
 <details>
@@ -256,10 +256,10 @@ npx wrangler dev --ip 127.0.0.1 --port 8787 --persist-to ./.wrangler/state --sho
 > ① **切勿新建 Worker 或重新点击一键部署按钮**，否则会建出全新的空实例；  
 > ② **同一 Cloudflare 账号下部署 2 个及以上实例**时，请修改各自仓库 `wrangler.toml` 中的 `database_name`（如 `rose-panel-bot-2`），避免共用同一个 D1 数据库。
 
-- **🔀 Fork 部署用户（最简单）**：打开小程序 **⚙️ 设置 → 版本更新** 点 **「检查新版本」**；填好 `你的用户名/rose-panel-bot` 后点 **「前往我的 Fork 点 Sync fork」**（零密钥），或填单仓 Fine-grained Token 点 **「一键同步 Fork 并触发云端更新」**，约 30 秒云端重建上线。KV 数据原样保留，绑定 D1 后聊天记录自动按需迁移。
+- **🔀 Fork 部署用户（最简单）**：打开小程序 **⚙️ 设置 → 版本更新** 点 **「检查新版本」**；填好 `你的用户名/Tesee-bot` 后点 **「前往我的 Fork 点 Sync fork」**（零密钥），或填单仓 Fine-grained Token 点 **「一键同步 Fork 并触发云端更新」**，约 30 秒云端重建上线。KV 数据原样保留，绑定 D1 后聊天记录自动按需迁移。
 - **🤖 AI 部署用户**：发给 AI 助手：
   ```text
-  请阅读 https://github.com/mango0114/rose-panel-bot 的 AGENTS.md，帮我把之前部署的 RosePanel Bot 升级到最新版：把上游最新代码合并进我自己的 GitHub 仓库并推送，让 Cloudflare 自动重建。不要新建 Worker、KV 或 Bot；如果必须用 wrangler 部署，先确认 Worker 名称和 wrangler.toml 里的 KV ID 与我原来的一致并用 --keep-vars。
+  请阅读 https://github.com/mango0114/rose-panel-bot 的 AGENTS.md，帮我把之前部署的 Tesee 升级到最新版：把上游最新代码合并进我自己的 GitHub 仓库并推送，让 Cloudflare 自动重建。不要新建 Worker、KV 或 Bot；如果必须用 wrangler 部署，先确认 Worker 名称和 wrangler.toml 里的 KV ID 与我原来的一致并用 --keep-vars。
   ```
 - **💻 本地 CLI 用户**：执行 `git pull && npm ci && npm run build && npx wrangler deploy --keep-vars`。
 

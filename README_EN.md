@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="RosePanel Bot Banner" width="100%" />
+<img src="docs/assets/banner.svg" alt="Tesee Banner" width="100%" />
 
 **Zero-group anti-spam Telegram PM bot where you chat, view stickers, and send photos right inside a 0.2s personal panel.**  
 Responsive dual-column layout across phones, foldables, iPad, and desktop — hosted free on Cloudflare Workers.
@@ -79,7 +79,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 ### 3 · 0.2-Second Personal Panel & Stepless Day/Night Slider
 
 <div align="center">
-  <img src="docs/assets/demo-panel.webp" alt="RosePanel personal card, in-panel vinyl turntable, stepless day/night slider, and server probe" width="94%" />
+  <img src="docs/assets/demo-panel.webp" alt="Tesee personal card, in-panel vinyl turntable, stepless day/night slider, and server probe" width="94%" />
 </div>
 
 - **5 low-saturation porcelain themes** (`Rose Porcelain`, `Sea-Salt Blue`, `Celadon Bamboo`, `Dusk Lavender`, `Ink Mono`) with a frosted-glass bottom dock, draggable pixel bunny daylight slider, `/set` animated sticker emblems, 12 built-in status stickers, and 4 optional pixel pets (off by default).
@@ -136,7 +136,7 @@ Adapts seamlessly from compact 360px iOS / Android screens to wide-screen foldab
 ## <img src="docs/assets/stickers/rose.webp" width="24" height="24" align="absmiddle" /> 5-Layer Anti-Spam Architecture & 5 Verification Modes
 
 <div align="center">
-  <img src="docs/assets/shield-5layers-en.png" alt="RosePanel 5-Layer Anti-Spam Shield Mindmap" width="100%" />
+  <img src="docs/assets/shield-5layers-en.png" alt="Tesee 5-Layer Anti-Spam Shield Mindmap" width="100%" />
   <br /><br />
   <img src="docs/assets/duo/showcase-curve-verify.webp" alt="Self-Hosted Broken-Curve Drag-to-Connect Verification: Light pending and Dark solved" width="88%" />
 </div>
@@ -183,7 +183,7 @@ Switch anytime inside **⚙️ Settings → 防骚扰验证** (or disable verifi
 
 - **Direct Mini App links & QR posters**: run `/newapp` in `@BotFather` with URL `https://<your-worker-domain>/` and short name `panel`, then add Text var `APP_SHORT_NAME = panel`.
 - **High-volume Forum Topic inbox**: create a private group with **Topics** enabled, add your Bot as admin (Manage Topics + Delete Messages), and send `/bind` inside the group (`/unbind` switches back to Bot DM push).
-- **AI-assisted deploy**: open this repo in Antigravity / Claude Code / Codex / Cursor and say: `Read AGENTS.md first, ask which modules I want, then deploy RosePanel Bot step by step.`
+- **AI-assisted deploy**: open this repo in Antigravity / Claude Code / Codex / Cursor and say: `Read AGENTS.md first, ask which modules I want, then deploy Tesee step by step.`
 - **CLI deploy**:
   ```bash
   git clone https://github.com/mango0114/rose-panel-bot.git && cd rose-panel-bot && npm ci
@@ -302,6 +302,6 @@ If it blocked Telegram spam for you or gave you a personal panel you enjoy, feel
 
 <div align="center">
   <br />
-  <img src="docs/assets/stickers/star.webp" width="20" height="20" align="absmiddle" /> <b>If you find RosePanel Bot useful, please consider giving it a Star!</b> <img src="docs/assets/stickers/sakura.webp" width="20" height="20" align="absmiddle" /><br /><br />
+  <img src="docs/assets/stickers/star.webp" width="20" height="20" align="absmiddle" /> <b>If you find Tesee useful, please consider giving it a Star!</b> <img src="docs/assets/stickers/sakura.webp" width="20" height="20" align="absmiddle" /><br /><br />
   <sub>MIT License © 2026 <a href="https://github.com/mango0114">mango0114</a></sub>
 </div>

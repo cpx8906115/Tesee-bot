@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="RosePanel Bot Banner" width="100%" />
+<img src="docs/assets/banner.svg" alt="Tesee Banner" width="100%" />
 
 **免建群即可收發私訊、在面板裡直接聊天傳圖的防廣告 Telegram 機器人。**  
 支援手機 / 摺疊螢幕 / iPad / 桌面全端雙欄 · 0.2 秒啟動個人面板 · Cloudflare Workers 免費部署。
@@ -129,7 +129,7 @@
 ## <img src="docs/assets/stickers/rose.webp" width="24" height="24" align="absmiddle" /> 五層防騷擾架構 & 5 種人機驗證
 
 <div align="center">
-  <img src="docs/assets/shield-5layers.png" alt="RosePanel 五層防廣告護盾思維導圖" width="100%" />
+  <img src="docs/assets/shield-5layers.png" alt="Tesee 五層防廣告護盾思維導圖" width="100%" />
   <br /><br />
   <img src="docs/assets/duo/showcase-curve-verify.webp" alt="v2.3.0 本機自託管曲線缺口拖曳驗證" width="88%" />
 </div>

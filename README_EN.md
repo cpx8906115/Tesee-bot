@@ -9,7 +9,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 
 [![Latest Release](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=Release&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-%40Rose202__bot-C93B6B?logo=telegram&logoColor=white&labelColor=2E3136)](https://t.me/Rose202_bot)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-%40musenode__bot-C93B6B?logo=telegram&logoColor=white&labelColor=2E3136)](https://t.me/musenode_bot)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-D96B27?logo=cloudflare&logoColor=white&labelColor=2E3136)](https://workers.cloudflare.com/)
 [![Telegram Mini App](https://img.shields.io/badge/Telegram-Mini%20App-2C82A9?logo=telegram&logoColor=white&labelColor=2E3136)](https://core.telegram.org/bots/webapps)
 [![License: MIT](https://img.shields.io/badge/License-MIT-525D73?labelColor=2E3136)](LICENSE)
@@ -21,7 +21,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 
 [🇨🇳 简体中文](README.md) · [🇭🇰 繁體中文](README_ZH_TW.md) · **🇺🇸 English**
 
-[Quick Deploy](#deploy) · [Beginner Guide (ZH)](docs/SETUP_GUIDE.md) · [Live Demo](https://t.me/Rose202_bot) · [Upgrade](#upgrade) · [FAQ](#faq) · ❤️ [**Sponsors**](#sponsor)
+[Quick Deploy](#deploy) · [Beginner Guide (ZH)](docs/SETUP_GUIDE.md) · [Live Demo](https://t.me/musenode_bot) · [Upgrade](#upgrade) · [FAQ](#faq) · ❤️ [**Sponsors**](#sponsor)
 
 </div>
 

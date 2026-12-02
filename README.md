@@ -9,7 +9,7 @@
 
 [![最新版本](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
-[![在线体验](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-%40Rose202__bot-C93B6B?logo=telegram&logoColor=white&labelColor=2E3136)](https://t.me/Rose202_bot)
+[![在线体验](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-%40musenode__bot-C93B6B?logo=telegram&logoColor=white&labelColor=2E3136)](https://t.me/musenode_bot)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-D96B27?logo=cloudflare&logoColor=white&labelColor=2E3136)](https://workers.cloudflare.com/)
 [![Telegram Mini App](https://img.shields.io/badge/Telegram-Mini%20App-2C82A9?logo=telegram&logoColor=white&labelColor=2E3136)](https://core.telegram.org/bots/webapps)
 [![License: MIT](https://img.shields.io/badge/License-MIT-525D73?labelColor=2E3136)](LICENSE)
@@ -21,7 +21,7 @@
 
 **🇨🇳 简体中文** · [🇭🇰 繁體中文](README_ZH_TW.md) · [🇺🇸 English](README_EN.md)
 
-[极简部署](#deploy) · [零基础教程](docs/SETUP_GUIDE.md) · [在线体验](https://t.me/Rose202_bot) · [老用户升级](#upgrade) · [常见问题](#faq) · ❤️ [**赞助支持**](#sponsor)
+[极简部署](#deploy) · [零基础教程](docs/SETUP_GUIDE.md) · [在线体验](https://t.me/musenode_bot) · [老用户升级](#upgrade) · [常见问题](#faq) · ❤️ [**赞助支持**](#sponsor)
 
 </div>
 

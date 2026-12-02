@@ -6,6 +6,7 @@ import {
   Music2,
   Pause,
   Play,
+  Radar,
   RefreshCw,
   Server,
   Settings,
@@ -16,6 +17,7 @@ import {
 import DayNightSlider from './components/DayNightSlider.jsx';
 import { TicketEmblem } from './components/Emblems.jsx';
 import LeaderboardTab from './components/LeaderboardTab.jsx';
+import MonitorTab from './components/MonitorTab.jsx';
 import PetTurntableCard from './components/PetTurntableCard.jsx';
 import ProbeTab from './components/ProbeTab.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
@@ -67,7 +69,7 @@ import { useMusicPlayer } from './lib/useMusicPlayer.js';
 
 const BOOT_CACHE_PREFIX = 'rose_panel_boot_v1:';
 const THEME_MODE_STORAGE_KEY = 'rose_panel_theme_mode';
-const DEFAULT_NAV_ORDER = ['profile', 'sites', 'probe', 'visitors', 'leaderboard'];
+const DEFAULT_NAV_ORDER = ['profile', 'sites', 'probe', 'monitor', 'visitors', 'leaderboard'];
 
 function sortNavItemsByOrder(items, rawOrder) {
   const order = Array.isArray(rawOrder) && rawOrder.length > 0 ? rawOrder : DEFAULT_NAV_ORDER;
@@ -341,7 +343,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState(() => {
     const target = getLaunchTarget();
-    return ['profile', 'sites', 'probe', 'visitors', 'leaderboard'].includes(target.tab) ? target.tab : '';
+    return ['profile', 'sites', 'probe', 'monitor', 'visitors', 'leaderboard'].includes(target.tab) ? target.tab : '';
   });
   const [deepVisitorId, setDeepVisitorId] = useState('');
   const [visitorFilterPreset, setVisitorFilterPreset] = useState('');
@@ -683,7 +685,7 @@ export default function App() {
         if (target.tab === 'visitors' && res.isAdmin) {
           setActiveTab('visitors');
           if (target.visitorId) setDeepVisitorId(target.visitorId);
-        } else if (['profile', 'sites', 'probe', 'leaderboard'].includes(target.tab)) {
+        } else if (['profile', 'sites', 'probe', 'monitor', 'leaderboard'].includes(target.tab)) {
           setActiveTab(target.tab);
         }
       }
@@ -824,6 +826,9 @@ export default function App() {
   if (showProbeTab) {
     navItems.push({ id: 'probe', label: L('探针', 'Probe'), icon: Server });
   }
+
+  // 补货监控：库存是公开数据，访客可见
+  navItems.push({ id: 'monitor', label: L('监控', 'Monitor'), icon: Radar });
 
   const pendingReviewCount = Number(
     bootstrap?.pendingReviewCount ?? bootstrap?.visitorSummary?.pendingReview ?? 0
@@ -1076,6 +1081,8 @@ export default function App() {
             onToast={showToast}
           />
         )}
+
+        {effectiveTab === 'monitor' && <MonitorTab onToast={showToast} />}
 
         {effectiveTab === 'visitors' && isAdmin && (
           <VisitorsTab

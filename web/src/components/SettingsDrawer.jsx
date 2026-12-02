@@ -76,7 +76,7 @@ import {
   StarSupportBanner,
 } from './WhatsNewModal.jsx';
 
-const DEFAULT_NAV_ORDER = ['profile', 'sites', 'probe', 'visitors', 'leaderboard'];
+const DEFAULT_NAV_ORDER = ['profile', 'sites', 'probe', 'monitor', 'visitors', 'leaderboard'];
 
 function formatTrackDuration(seconds = 0) {
   const total = Math.round(Number(seconds) || 0);
@@ -1422,6 +1422,7 @@ export default function SettingsDrawer({
                     ? L('未配置', 'Not set')
                     : '',
             },
+            monitor: { label: L('监控', 'Monitor'), note: '' },
             visitors: { label: L('访客', 'Inbox'), note: L('仅站长', 'Owner') },
             leaderboard: { label: L('榜单', 'Ranks'), note: L('群签到访客可见', 'Check-in members') },
           };

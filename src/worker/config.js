@@ -364,7 +364,7 @@ export function normalizeWallpaper(base, override, options = {}) {
   };
 }
 
-export const DEFAULT_NAV_ORDER = ['profile', 'sites', 'probe', 'visitors', 'leaderboard'];
+export const DEFAULT_NAV_ORDER = ['profile', 'sites', 'probe', 'monitor', 'visitors', 'leaderboard'];
 
 export function normalizeNavOrder(raw) {
   const list = Array.isArray(raw) ? raw : [];

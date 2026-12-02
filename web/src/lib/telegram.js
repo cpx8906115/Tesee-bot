@@ -77,6 +77,7 @@ export function getLaunchTarget() {
   }
   if (startParam === 'visitors') return { tab: 'visitors', visitorId: '', settings: '' };
   if (startParam === 'probe') return { tab: 'probe', visitorId: '', settings: '' };
+  if (startParam === 'monitor') return { tab: 'monitor', visitorId: '', settings: '' };
   if (startParam === 'sites') return { tab: 'sites', visitorId: '', settings: '' };
   if (startParam === 'profile') return { tab: 'profile', visitorId: '', settings: '' };
   if (startParam === 'leaderboard') return { tab: 'leaderboard', visitorId: '', settings: '' };

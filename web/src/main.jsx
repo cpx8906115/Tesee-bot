@@ -20,7 +20,7 @@ class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error) {
-    console.error('RosePanel UI error:', error);
+    console.error('Tesee UI error:', error);
   }
 
   render() {

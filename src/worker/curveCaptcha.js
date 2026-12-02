@@ -1,4 +1,4 @@
-// 100% self-hosted Broken-Curve Missing-Segment Drag-to-Connect CAPTCHA for RosePanel Bot.
+// 100% self-hosted Broken-Curve Missing-Segment Drag-to-Connect CAPTCHA for Tesee Bot.
 // Runs entirely on Cloudflare Workers with zero external APIs, zero third-party keys, and zero npm deps.
 //
 // Security design:
@@ -534,7 +534,7 @@ export async function generateCurveChallenge(options = {}) {
   const pw = Math.max(16, Math.round(geom.pieceW * scale));
   const ph = Math.max(16, Math.round(geom.pieceH * scale));
 
-  // Slight per-challenge stroke width & hue jitter (anti-CV while always RosePanel-harmonious)
+  // Slight per-challenge stroke width & hue jitter (anti-CV while always Tesee-harmonious)
   const hueOptions = [340, 346, 334, 352, 206, 158, 266];
   const baseHue = hueOptions[randInt(0, hueOptions.length - 1)] + randFloat(-8, 8);
   const strokeCssRadius = randFloat(3.3, 4.0);
@@ -836,7 +836,7 @@ export function renderCurveVerifyPage({
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>曲线缺口验证 · RosePanel</title>
+  <title>曲线缺口验证 · Tesee</title>
   <script src="https://telegram.org/js/telegram-web-app.js" async></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -1186,7 +1186,7 @@ export function renderCurveVerifyPage({
       const statusEl = document.getElementById('status');
       const footEl = document.getElementById('foot');
 
-      footEl.textContent = '通过后 ' + INIT.verifiedDays + ' 天内免重复验证 · RosePanel 本地验证';
+      footEl.textContent = '通过后 ' + INIT.verifiedDays + ' 天内免重复验证 · Tesee 本地验证';
 
       let puzzle = INIT.puzzle;
       let attemptsLeft = INIT.attemptsLeft;

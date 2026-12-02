@@ -1,4 +1,4 @@
-// 4-Layer Anti-Spam Shield for RosePanel Bot:
+// 4-Layer Anti-Spam Shield for Tesee Bot:
 // 1. Combot Anti-Spam (CAS) global blacklist lookup with KV caching (fail-open)
 // 2. Unicode de-obfuscation (zero-width stripping, NFKC full-width folding, Cyrillic homoglyph folding)
 // 3. Heuristic risk scoring (forwarded ads, external/t.me links, zero-width tricks, ad profile names, blocked keywords)

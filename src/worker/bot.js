@@ -1454,7 +1454,7 @@ async function startVerificationChallenge(env, requestOrigin, msg, config, risk 
   if (fromStart && config.pmBot.enableStartWelcome !== false) {
     const rawWelcome = String(config.pmBot.welcomeText || '').trim().slice(0, 500);
     const welcomeImg = String(config.pmBot.welcomeImageUrl || '').trim();
-    const titleHtml = `🌸 <b>${escapeHtml(config.profile.displayName || 'RosePanel')}</b>`;
+    const titleHtml = `🌸 <b>${escapeHtml(config.profile.displayName || 'Tesee')}</b>`;
     if (welcomeImg) {
       const sentPhoto = await tgCall(env, 'sendPhoto', {
         chat_id: msg.chat.id,

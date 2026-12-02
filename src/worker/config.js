@@ -1,4 +1,4 @@
-// Configuration defaults and KV storage helpers for RosePanel Bot
+// Configuration defaults and KV storage helpers for Tesee Bot
 
 import {
   DEFAULT_LANGUAGE,
@@ -387,7 +387,7 @@ export function normalizeNavOrder(raw) {
 
 export const DEFAULT_CONFIG = {
   profile: {
-    displayName: 'RosePanel',
+    displayName: 'Tesee',
     handle: '@your_bot',
     tagline: '欢迎来到我的个人面板，这里汇集了我的个人小站与节点探针。',
     statusText: '在线营业中',
@@ -403,7 +403,7 @@ export const DEFAULT_CONFIG = {
     notice: '',
     tags: '',
     showVisitCounter: false, // 是否在名片上公开显示本月访客数，默认不公开
-    showPoweredBy: true, // 名片底部是否显示「Made with RosePanel · 想要同款？」，默认显示
+    showPoweredBy: true, // 名片底部是否显示「Made with Tesee · 想要同款？」，默认显示
     noteTitle: '来信礼仪',
     noteLines:
       '初次私聊请直接说明来意，不用只发「在吗」\n欢迎技术交流、友链与合作，谢绝广告推销\n看到消息后会尽快回复，请稍作等待 🌙',

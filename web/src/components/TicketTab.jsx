@@ -285,7 +285,7 @@ function TicketTab({
       const file = new File([posterData.blob], 'rosepanel-card.png', { type: 'image/png' });
       await navigator.share({
         files: [file],
-        title: String(profile.displayName || cardTitle || 'RosePanel'),
+        title: String(profile.displayName || cardTitle || 'Tesee'),
       });
     } catch (err) {
       if (err?.name !== 'AbortError') {

@@ -4799,7 +4799,7 @@ describe('Share card poster & Open Graph link preview (v1.8)', () => {
       ASSETS: {
         async fetch() {
           return new Response(
-            '<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>RosePanel · 个人面板</title></head><body><div id="root"></div></body></html>',
+            '<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>Tesee · 个人面板</title></head><body><div id="root"></div></body></html>',
             { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
           );
         },
@@ -4824,13 +4824,13 @@ describe('Share card poster & Open Graph link preview (v1.8)', () => {
     expect(res.status).toBe(200);
     const html = await res.text();
 
-    expect(BRAND_NAME).toBe('RosePanel');
-    expect(BRAND_SIGNATURE).toBe('Made with RosePanel 🌹');
-    expect(html).toContain('<meta property="og:site_name" content="RosePanel" />');
+    expect(BRAND_NAME).toBe('Tesee');
+    expect(BRAND_SIGNATURE).toBe('Made with Tesee 🌹');
+    expect(html).toContain('<meta property="og:site_name" content="Tesee" />');
     expect(html).toContain('<meta property="og:type" content="profile" />');
     expect(html).toContain('<meta property="og:title" content="Rose Garden" />');
     expect(html).toContain('<meta name="twitter:card" content="summary" />');
-    expect(html).toContain('<title>Rose Garden · RosePanel</title>');
+    expect(html).toContain('<title>Rose Garden · Tesee</title>');
 
     // Strictly one <title> tag in the rendered page
     const titles = html.match(/<title>[\s\S]*?<\/title>/gi) || [];
@@ -4865,7 +4865,7 @@ describe('Share card poster & Open Graph link preview (v1.8)', () => {
       '<meta property="og:description" content="Hi &quot;friends&quot; &amp; &lt;img src=x onerror=alert(2)&gt;" />'
     );
     expect(html).toContain(
-      '<title>Alice&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; · RosePanel</title>'
+      '<title>Alice&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; · Tesee</title>'
     );
   });
 
@@ -9269,7 +9269,7 @@ describe('Theme presets & frosted glass dock style', () => {
       ASSETS: {
         async fetch() {
           return new Response(
-            '<!DOCTYPE html><html><head><meta name="theme-color" content="#FAF4F5" /><title>RosePanel</title></head><body></body></html>',
+            '<!DOCTYPE html><html><head><meta name="theme-color" content="#FAF4F5" /><title>Tesee</title></head><body></body></html>',
             { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
           );
         },
@@ -12035,7 +12035,7 @@ describe('Bilingual Panel Language (zh / en / auto)', () => {
       ASSETS: {
         async fetch() {
           return new Response(
-            '<!DOCTYPE html><html><head><meta name="theme-color" content="#FAF4F5" /><title>RosePanel</title></head><body></body></html>',
+            '<!DOCTYPE html><html><head><meta name="theme-color" content="#FAF4F5" /><title>Tesee</title></head><body></body></html>',
             { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
           );
         },

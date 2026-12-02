@@ -106,7 +106,7 @@ function readSplashMeta() {
     return window.__ROSE_SPLASH__;
   }
   return {
-    displayName: 'RosePanel',
+    displayName: 'Tesee',
     style: 'emblem',
     text: '正在打开个人面板…',
     emoji: '🌹',
@@ -259,7 +259,7 @@ function SplashScreen({ splash, lang = 'zh' }) {
   const style = splash?.style || 'emblem';
   const rawText = splash?.text || '正在打开个人面板…';
   const text = localizeDefaultField('splashText', rawText, lang);
-  const displayName = splash?.displayName || 'RosePanel';
+  const displayName = splash?.displayName || 'Tesee';
 
   if (style === 'skeleton') {
     return (
@@ -955,7 +955,7 @@ export default function App() {
       >
         <div className="top-brand">
           <span className="top-brand-dot" />
-          <span className="top-title">{bootstrap?.config?.profile?.displayName || 'RosePanel'}</span>
+          <span className="top-title">{bootstrap?.config?.profile?.displayName || 'Tesee'}</span>
         </div>
 
         {hasMultipleTabs && (

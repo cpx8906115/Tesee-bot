@@ -1,4 +1,4 @@
-// Main Cloudflare Worker Entrypoint for RosePanel Bot
+// Main Cloudflare Worker Entrypoint for Tesee Bot
 
 import { BRAND_NAME } from '../../web/src/lib/brand.js';
 import { normalizeLanguage } from '../../web/src/lib/language.js';
@@ -225,7 +225,7 @@ export default {
       const supergroupId = await resolveSupergroupId(env);
       return jsonResponse({
         ok: true,
-        service: 'rose-panel-bot',
+        service: 'tesee-bot',
         hasToken: Boolean(env.BOT_TOKEN),
         hasKv: Boolean(env.TOPIC_MAP),
         hasD1: Boolean(env.DB),

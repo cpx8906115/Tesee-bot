@@ -591,7 +591,7 @@ export async function generateSharePoster({
   }
   ctx.restore();
 
-  // 10. Subtle bottom brand signature ("Made with RosePanel 🌹")
+  // 10. Subtle bottom brand signature ("Made with Tesee 🌹")
   // Spec: centered, 22px at 1080px width (~2%), secondary text color, 55% opacity, 40px from bottom.
   ctx.save();
   ctx.globalAlpha = SIGNATURE_ALPHA;

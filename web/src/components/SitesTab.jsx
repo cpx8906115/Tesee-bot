@@ -52,14 +52,6 @@ export default function SitesTab({ sites = [], isAdmin, onOpenSettings, onSitesU
     });
   }, [sites, isAdmin, visFilter, selectedCat, search, lang]);
 
-  const hostnameOf = (url) => {
-    try {
-      return new URL(url).host;
-    } catch {
-      return url;
-    }
-  };
-
   const handleToggleVisibility = async (site) => {
     try {
       setTogglingId(site.id);
@@ -232,9 +224,6 @@ export default function SitesTab({ sites = [], isAdmin, onOpenSettings, onSitesU
                     )}
                   </div>
                   {displayDesc && <div className="row-desc">{displayDesc}</div>}
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                    {hostnameOf(site.url)}
-                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                   {isAdmin && (

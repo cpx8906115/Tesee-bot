@@ -227,13 +227,13 @@ function SupportRoseSection({ onToast }) {
     if (next === 1) {
       onToast(L('收到一朵小红花 🌹 谢谢支持！', 'Received a rose 🌹 Thank you!'));
     } else if (next === 5) {
-      onToast(L('玫瑰盛开啦 💐 感谢一路陪伴 RosePanel！', 'Full bouquet unlocked 💐 Thanks for riding with RosePanel!'));
+      onToast(L('玫瑰盛开啦 💐 感谢一路陪伴 Tesee！', 'Full bouquet unlocked 💐 Thanks for riding with Tesee!'));
     }
   };
 
   return (
     <div className="support-rose-page">
-      {/* Original RosePanel Ticket Stub Card */}
+      {/* Original Tesee Ticket Stub Card */}
       <div className="support-ticket-card">
         <div className="support-ticket-top">
           <div className="support-ticket-serial">
@@ -265,7 +265,7 @@ function SupportRoseSection({ onToast }) {
           </div>
         </div>
 
-        {/* Authentic RosePanel Perforated Tear Line */}
+        {/* Authentic Tesee Perforated Tear Line */}
         <div className="support-ticket-tear" aria-hidden="true">
           <span className="support-tear-notch left" />
           <span className="support-tear-dash" />
@@ -408,7 +408,7 @@ function SupportRoseSection({ onToast }) {
       </div>
 
       <div className="support-footnote">
-        {L('Made with 🌹 by RosePanel · 感谢每一位开源同行者', 'Made with 🌹 by RosePanel · Thanks for being part of open source')}
+        {L('Made with 🌹 by Tesee · 感谢每一位开源同行者', 'Made with 🌹 by Tesee · Thanks for being part of open source')}
       </div>
     </div>
   );
@@ -2583,9 +2583,9 @@ export default function SettingsDrawer({
                         }}
                       >
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600 }}>{L('在名片底部显示 RosePanel 署名', 'Show RosePanel Footer Attribution')}</div>
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{L('在名片底部显示 Tesee 署名', 'Show Tesee Footer Attribution')}</div>
                           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.5 }}>
-                            {L('署名能帮助更多人发现 RosePanel，感谢你的支持 🌹', 'Helps more people discover RosePanel — thank you! 🌹')}
+                            {L('署名能帮助更多人发现 Tesee，感谢你的支持 🌹', 'Helps more people discover Tesee — thank you! 🌹')}
                           </div>
                         </div>
                         <button
@@ -4699,7 +4699,7 @@ export default function SettingsDrawer({
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                       <span className="row-title" style={{ fontSize: 15 }}>
-                        RosePanel {currentVerLabel}
+                        Tesee {currentVerLabel}
                       </span>
                       <span
                         className={`pill ${updateInfo?.hasUpdate ? 'rose' : ''}`}

@@ -256,6 +256,19 @@ function pickBestLatencyLine(latency) {
   return best;
 }
 
+// 取某节点的三网延迟：优先按名字查 latency.json 的 nodes 映射；
+// 兼容旧格式（单节点文件只有 host/lines），只有一个节点时用整份数据。
+function ispLinesForNode(latencyData, node, nodeCount) {
+  const byNode = latencyData?.byNode;
+  if (!byNode || typeof byNode !== 'object') return { lines: [], updatedAt: '' };
+  if (byNode[node.name]) return byNode[node.name];
+  if (nodeCount === 1) {
+    const only = Object.values(byNode)[0];
+    if (only) return only;
+  }
+  return { lines: [], updatedAt: '' };
+}
+
 // 今日流量基线：本机 localStorage 存当日首次采样的累计流量，今日 = 当前累计 - 基线
 function readDailyBaseline(totalUp, totalDown) {
   try {
@@ -351,6 +364,8 @@ export default function ProbeTab({
   }, [probeConfig?.configured, probeConfig?.demoMode, probeConfig?.publicUrl, probeConfig?.provider]);
 
   // 三网延迟：节点上的探测脚本每 5 分钟写 latency.json，面板每 60 秒拉一次
+  // 文件有两种格式都兼容：新格式 { updatedAt, nodes: { "<节点名>": { lines, updatedAt } } }，
+  // 旧格式 { host, lines, updatedAt }（单节点时期）
   const latencyUrl = (probeConfig?.latencyUrl || '').trim() || DEFAULT_LATENCY_URL;
   useEffect(() => {
     let stopped = false;
@@ -359,8 +374,19 @@ export default function ProbeTab({
         const res = await fetch(latencyUrl, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        if (!stopped && Array.isArray(data?.lines) && data.lines.length > 0) {
-          setLatencyData({ host: String(data.host || ''), lines: data.lines, updatedAt: data.updatedAt || '' });
+        if (stopped) return;
+        const byNode = {};
+        if (data?.nodes && typeof data.nodes === 'object') {
+          for (const [name, entry] of Object.entries(data.nodes)) {
+            if (Array.isArray(entry?.lines) && entry.lines.length > 0) {
+              byNode[name] = { lines: entry.lines, updatedAt: entry.updatedAt || data.updatedAt || '' };
+            }
+          }
+        } else if (Array.isArray(data?.lines) && data.lines.length > 0) {
+          byNode[String(data.host || '')] = { lines: data.lines, updatedAt: data.updatedAt || '' };
+        }
+        if (Object.keys(byNode).length > 0) {
+          setLatencyData({ byNode, updatedAt: data.updatedAt || '' });
         }
       } catch {
         // 延迟数据缺失时卡片直接不显示三网延迟，不报错
@@ -957,10 +983,7 @@ export default function ProbeTab({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {filteredNodes.map((node) => {
             const billingInfo = billingByNode.get(node.uuid);
-            const ispLines =
-              latencyData && (latencyData.host === node.name || nodes.length === 1)
-                ? latencyData.lines
-                : [];
+            const { lines: ispLines } = ispLinesForNode(latencyData, node, nodes.length);
             const bestIsp = pickBestLatencyLine(ispLines);
             return (
               <div
@@ -1022,10 +1045,7 @@ export default function ProbeTab({
           const latencyLines = Array.isArray(node.latency) ? node.latency : [];
           const bestLatency = pickBestLatencyLine(latencyLines);
           const billingInfo = billingByNode.get(node.uuid);
-          const ispLines =
-            latencyData && (latencyData.host === node.name || nodes.length === 1)
-              ? latencyData.lines
-              : [];
+          const { lines: ispLines, updatedAt: ispUpdatedAt } = ispLinesForNode(latencyData, node, nodes.length);
           return (
             <div
               className="card"
@@ -1234,9 +1254,9 @@ export default function ProbeTab({
                     }}
                   >
                     {L('河南三网延迟', 'Henan ISP latency')}
-                    {latencyData?.updatedAt && (
+                    {ispUpdatedAt && (
                       <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: 6 }}>
-                        {formatSlotTimeLabel(Date.parse(latencyData.updatedAt), timezoneOffsetHours)}
+                        {formatSlotTimeLabel(Date.parse(ispUpdatedAt), timezoneOffsetHours)}
                         {L(' 更新', ' updated')}
                       </span>
                     )}

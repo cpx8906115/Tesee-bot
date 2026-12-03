@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ExternalLink, Radar, RefreshCw, Search } from 'lucide-react';
+import { ChevronDown, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
 import { openExternalUrl } from '../lib/telegram.js';
 
@@ -7,18 +7,6 @@ import { openExternalUrl } from '../lib/telegram.js';
 // 不经过 Worker 后端。打开即拉取，之后每 60 秒自动刷新；拉取失败保留旧数据。
 const API_BASE = 'https://stock.899215.xyz';
 const POLL_MS = 60000;
-const WATCH_IDS = [
-  'dmit:253',
-  'dmit:259',
-  'dmit:254',
-  'dmit:260',
-  'zgovps:142',
-  'zgovps:143',
-  'zgovps:68',
-  'zgovps:134',
-  'zgovps:136',
-];
-const HIGHLIGHT_ID = 'zgovps:134';
 const CHEAP_MONTHLY_MAX = 5;
 const CHEAP_ANNUAL_MAX = 30;
 const CHEAP_LIST_MAX = 30;
@@ -62,27 +50,6 @@ function specTextOf(product) {
   return parts.join(' ');
 }
 
-function StockPill({ product, L }) {
-  if (!product) {
-    return <span className="pill">—</span>;
-  }
-  if (product.in_stock) {
-    return (
-      <span className="pill" style={{ color: 'var(--green)', fontWeight: 700 }}>
-        ● {L('有货', 'In stock')}
-      </span>
-    );
-  }
-  if (product.status === 'unknown') {
-    return <span className="pill">? {L('未知', 'Unknown')}</span>;
-  }
-  return (
-    <span className="pill" style={{ opacity: 0.75 }}>
-      ● {L('售罄', 'Sold out')}
-    </span>
-  );
-}
-
 function BuyButton({ product, primary, L }) {
   if (!product?.url) return null;
   return (
@@ -99,7 +66,6 @@ function BuyButton({ product, primary, L }) {
 export default function MonitorTab({ onToast }) {
   const { L } = useI18n();
   const [merchants, setMerchants] = useState(null);
-  const [watched, setWatched] = useState({});
   const [cheap, setCheap] = useState(null);
   const [cheapLoading, setCheapLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -126,30 +92,13 @@ export default function MonitorTab({ onToast }) {
         if (!silent) setLoading(true);
         else setRefreshing(true);
         setLoadError('');
-        const [merchantsRes, ...watchedRes] = await Promise.all([
-          fetchJson('/v1/merchants'),
-          ...WATCH_IDS.map((id) =>
-            fetchJson(`/v1/products/${encodeURIComponent(id)}`).catch(() => null)
-          ),
-        ]);
+        const merchantsRes = await fetchJson('/v1/merchants');
         const list = Array.isArray(merchantsRes?.merchants) ? merchantsRes.merchants : [];
         setMerchants({
           list,
           totalProducts: list.reduce((s, m) => s + Number(m.products || 0), 0),
           totalInStock: list.reduce((s, m) => s + Number(m.in_stock || 0), 0),
           updatedAt: list.reduce((latest, m) => (m.last_checked > latest ? m.last_checked : latest), ''),
-        });
-        const fresh = {};
-        watchedRes.forEach((p, i) => {
-          if (p && p.id) fresh[p.id] = p;
-          else if (!p) fresh[WATCH_IDS[i]] = null;
-        });
-        setWatched((prev) => {
-          const next = { ...prev };
-          for (const [id, p] of Object.entries(fresh)) {
-            if (p) next[id] = p;
-          }
-          return next;
         });
       } catch (err) {
         const msg = err?.message || L('补货数据拉取失败，请稍后重试', 'Failed to fetch restock data, please retry');
@@ -208,9 +157,6 @@ export default function MonitorTab({ onToast }) {
     if (next) loadCheap();
   };
 
-  const watchedList = WATCH_IDS.map((id) => watched[id]).filter(Boolean);
-  const watchedInStock = watchedList.filter((p) => p.in_stock).length;
-  const highlight = watched[HIGHLIGHT_ID] || null;
   const merchantList = (merchants?.list || [])
     .filter((m) => {
       const q = merchantQuery.trim().toLowerCase();
@@ -218,7 +164,7 @@ export default function MonitorTab({ onToast }) {
       return `${m.name || ''} ${m.id || ''}`.toLowerCase().includes(q);
     })
     .sort((a, b) => Number(b.in_stock || 0) - Number(a.in_stock || 0) || String(a.name || '').localeCompare(String(b.name || '')));
-  const hasData = Boolean(merchants) || watchedList.length > 0;
+  const hasData = Boolean(merchants);
 
   if (loading && !hasData) {
     return (
@@ -248,7 +194,7 @@ export default function MonitorTab({ onToast }) {
 
   return (
     <>
-      {/* 状态条：重点有货数 + 商家/产品总数 + 倒计时刷新 */}
+      {/* 状态条：商家/产品总数 + 倒计时刷新 */}
       <div
         style={{
           display: 'flex',
@@ -260,10 +206,6 @@ export default function MonitorTab({ onToast }) {
           marginBottom: 10,
         }}
       >
-        <span style={{ fontWeight: 700, color: 'var(--text)' }}>
-          <span style={{ color: watchedInStock > 0 ? 'var(--green)' : 'var(--text-muted)' }}>●</span>{' '}
-          {watchedInStock} / {WATCH_IDS.length} {L('款重点有货', 'watched in stock')}
-        </span>
         <span>
           {merchants?.list?.length || 0} {L('家商家', 'merchants')} · {merchants?.totalProducts || 0}{' '}
           {L('款产品', 'products')} · {merchants?.totalInStock || 0} {L('在售', 'in stock')}
@@ -301,91 +243,6 @@ export default function MonitorTab({ onToast }) {
           }}
         >
           ⚠️ {L('刷新失败，显示的是旧数据', 'Refresh failed, showing cached data')} · {loadError}
-        </div>
-      )}
-
-      {/* LA 特价 Starter 高亮卡 */}
-      {highlight && (
-        <div
-          className="card"
-          style={{
-            padding: 14,
-            marginBottom: 10,
-            border: '1px solid var(--amber)',
-            background: 'var(--amber-soft)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 15, fontWeight: 800 }}>
-              ⭐ {L('重点等补货', 'Waiting for restock')}
-            </span>
-            <StockPill product={highlight} L={L} />
-            <span style={{ marginLeft: 'auto' }}>
-              <BuyButton product={highlight} primary={highlight.in_stock} L={L} />
-            </span>
-          </div>
-          <div style={{ fontSize: 16, fontWeight: 800, marginTop: 8 }}>
-            {highlight.merchant_name || 'ZgoCloud'} · {highlight.name}
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
-            {highlight.price?.text || ''} · {specTextOf(highlight)}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-            {highlight.in_stock
-              ? L('已补货，尽快下单', 'Back in stock — order soon')
-              : L('售罄中，补货会第一时间推送到 Telegram', 'Sold out — restock alerts go to Telegram')}
-            {highlight.last_checked ? ` · ${L('检测于', 'Checked')} ${fmtChecked(highlight.last_checked)}` : ''}
-          </div>
-        </div>
-      )}
-
-      {/* 9 款重点列表 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>
-          <Radar size={15} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-          {L('重点盯梢', 'Watched plans')} {watchedList.length}
-        </div>
-      </div>
-      {watchedList.length === 0 ? (
-        <div className="card empty-state">
-          <div style={{ marginTop: 8 }}>{L('暂无重点产品数据', 'No watched products yet')}</div>
-        </div>
-      ) : (
-        <div className="probe-node-grid">
-          {watchedList.map((p) => (
-            <div
-              className="card"
-              key={p.id}
-              style={{ padding: 14, border: p.in_stock ? '1px solid var(--green)' : undefined }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 800, fontSize: 14, flex: 1, minWidth: 0 }}>
-                  {p.merchant_name || p.merchant} · {p.name}
-                </span>
-                <StockPill product={p} L={L} />
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>
-                {p.price?.text || ''} · {specTextOf(p)}
-              </div>
-              {p.line && (
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{p.line}</div>
-              )}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  marginTop: 10,
-                }}
-              >
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  {p.last_checked ? `${L('检测于', 'Checked')} ${fmtChecked(p.last_checked)}` : ''}
-                </span>
-                <BuyButton product={p} primary={p.in_stock} L={L} />
-              </div>
-            </div>
-          ))}
         </div>
       )}
 
@@ -455,7 +312,7 @@ export default function MonitorTab({ onToast }) {
         )}
       </div>
 
-      {/* 40 家商家概览 */}
+      {/* 商家概览 */}
       <div className="card" style={{ padding: '10px 12px', marginTop: 12 }}>
         <div
           style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}

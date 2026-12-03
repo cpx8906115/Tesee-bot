@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""StockPing 最小版：40 家商家库存 API（自建，纯标准库，无需 pip）。
+"""StockPing 最小版：39 家商家库存 API（自建，纯标准库，无需 pip）。
 
 用法：
   python3 app.py            # 监听 127.0.0.1:8899，轮询 60 秒一轮
@@ -19,7 +19,7 @@
     用户自己的 AFF。VPSMap 每 10-15 分钟更新一次，只作备用。
   - ZgoCloud：官网 clients.zgovps.com 直接读（HTTP 200），按钮
     Out of stock! / Continue 即库存状态；特价页一起扫。
-  - 其余 38 家：走公开 StockPing API（https://stockping.meowvps.com）
+  - 其余 37 家：走公开 StockPing API（https://stockping.meowvps.com）
     做上游，每家一个请求按 merchant 拉产品，原样透传；上游挂了
     本轮就保留旧数据，DMIT/Zgo 不受影响。
   - DMIT 和其余上游商家另有上游 /v1/events 长轮询触发：事件一到就
@@ -30,7 +30,7 @@
   - 购买链接带用户自己的 AFF：DMIT aff 30126，ZgoCloud affid 2177，
     GreenCloud aff 10585（追加 ?aff=10585 到产品链接上），
     NovixLink aff 779（追加 &aff=779 到 cart.php 链接上）。
-    其余 36 家用上游给的原链接（没有 aff）。
+    其余 35 家用上游给的原链接（没有 aff）。
 """
 import calendar
 import json
@@ -53,7 +53,7 @@ HOST = '127.0.0.1'
 # 用户自己的推广 ID
 DMIT_AFF_ID = '30126'
 ZGO_AFF_ID = '2177'
-# 上游 38 家里已有 aff 的商家：产品链接后追加该参数
+# 上游 37 家里已有 aff 的商家：产品链接后追加该参数
 AFF_PARAMS = {'greencloud': 'aff=10585',  # GreenCloud，2026-12-02 Jay 给的链接
               'novix': 'aff=779'}  # NovixLink，2026-12-02 Jay 给的链接
 
@@ -77,7 +77,7 @@ MERCHANTS = [
      'source_delay_s': 0, 'source': '官网直读'},
 ]
 
-# 其余 38 家走公开 StockPing 做上游（id, 显示名）
+# 其余 37 家走公开 StockPing 做上游（id, 显示名）
 SP_MERCHANTS = [
     ('aaitr', 'Aaitr'), ('akko', 'AkkoCloud'), ('aethercloud', 'AetherCloud'),
     ('attvps', 'ATTVPS'), ('backwaves', 'Backwaves'),
@@ -88,7 +88,7 @@ SP_MERCHANTS = [
     ('greencloud', 'GreenCloud'), ('highend', 'HighEndNetwork'),
     ('lowendrack', 'LowEndRack'), ('moonvm', 'MoonVM'), ('neburst', 'Neburst'),
     ('novix', 'NovixLink'), ('panstar', 'Panstar'), ('ppf', 'PPFlight'),
-    ('qqpw', 'qq.pw'), ('rfchost', 'RFCHost'), ('resiux', 'ResiUX'),
+    ('qqpw', 'qq.pw'), ('resiux', 'ResiUX'),
     ('salty', 'SaltyFish'), ('sanet', 'SA.net'), ('sixtynet', 'SixtyNet'),
     ('tcscloud', 'TCSCloud'), ('usvps24', 'USVPS24'), ('vmiss', 'VMISS'),
     ('vps', 'V.PS'), ('vpstaxi', 'VPS.Taxi'), ('yunyoo', 'Yunyoo'),
@@ -98,7 +98,7 @@ SP_MERCHANTS = [
 ]
 SP_UPSTREAM = os.environ.get('STOCKPING_UPSTREAM',
                              'https://stockping.meowvps.com')
-# 上游事件触发覆盖 DMIT + 38 家上游商家；ZgoCloud 官网直读，不在此列。
+# 上游事件触发覆盖 DMIT + 37 家上游商家；ZgoCloud 官网直读，不在此列。
 UPSTREAM_EVENT_MERCHANTS = ['dmit'] + [mid for mid, _ in SP_MERCHANTS]
 UPSTREAM_EVENT_MIN_REFRESH_S = 5
 MERCHANTS.extend(
@@ -580,7 +580,7 @@ def upsert_products(products, now):
             if cur2:
                 last_change = cur2['last_change']
             # 原生抓取（DMIT/Zgo）有货写 available，上游透传写 in_stock，
-            # 两者都算有货；只认 available 会漏掉上游 38 家的全部补货事件
+            # 两者都算有货；只认 available 会漏掉上游 37 家的全部补货事件
             in_stock_states = ('available', 'in_stock')
             if ((old == 'sold_out' and new in in_stock_states)
                     or (old in in_stock_states and new == 'sold_out')):
@@ -791,7 +791,7 @@ def upstream_event_loop():
 
 # ---------------- HTTP API ----------------
 
-USAGE = """StockPing 最小版 —— 40 家商家库存 API（自建）
+USAGE = """StockPing 最小版 —— 39 家商家库存 API（自建）
 免费，无需 key，全部是 GET，返回 JSON（UTF-8）；时间是北京时间（+08:00）
 
   GET /v1/merchants
@@ -812,7 +812,7 @@ USAGE = """StockPing 最小版 —— 40 家商家库存 API（自建）
       SSE 实时推送
 
 数据源：DMIT 走公开 StockPing API 上游优先、VPSMap 备用，ZgoCloud 官网直读，
-其余 38 家走公开 StockPing API 做上游。DMIT 与上游商家另有上游事件
+其余 37 家走公开 StockPing API 做上游。DMIT 与上游商家另有上游事件
 长轮询触发立即刷新，60 秒轮询作兜底对账。
 返回的购买链接：DMIT/ZgoCloud/GreenCloud/NovixLink 带用户自己的 AFF，其余用原链接。
 """

@@ -27,11 +27,10 @@ curl -N https://stock.899215.xyz/v1/stream                    # SSE 实时推送
 |------|--------|------|------|
 | DMIT（`dmit`） | 92 | 公开 StockPing API 上游优先，VPSMap 备用 | 约 1 分钟；备用源 10–15 分钟 |
 | ZgoCloud（`zgovps`） | 12 | 官网直读 | 无 |
-| 其余 38 家 | ~1600 | 公开 StockPing API 做上游 | 约 1 分钟 |
+| 其余 37 家 | ~1600 | 公开 StockPing API 做上游 | 约 1 分钟 |
 
-共 40 家商家、约 1700 款产品（StockPing 那边也在长新商家：
-2026-12-02 上午刚加了 ByteVirt、Radonet、ZoroCloud、Zouter 4 家，
-本 API 已同步跟进）。
+共 39 家商家、约 1700 款产品。商家名单每天与上游核对：
+上游下架的自动移除，新增的先提示确认再接入。
 
 DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
 价格/配置是按官网实测写死的（`DMIT_KNOWN` / `ZGO_KNOWN`）；
@@ -44,7 +43,7 @@ DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
 - 单文件 `app.py`，纯 Python 标准库，不用 pip。
 - 轮询线程 60 秒一轮 → 写 SQLite（`/opt/stockping/stockping.db`，
   `products` + `events` + `meta` 三张表）→ HTTP 服务读库返回。
-- DMIT 和 38 家上游商家另有上游 `/v1/events` 长轮询线程：事件一到就
+- DMIT 和 37 家上游商家另有上游 `/v1/events` 长轮询线程：事件一到就
   立即刷新对应商家（同一家 5 秒内合并），60 秒轮询保留作兜底对账。
   上游游标存 `meta`，首次运行从最新 seq 开始不重推历史，刷新后再落盘；
   ZgoCloud 官网直读，不走上游事件。
@@ -55,7 +54,7 @@ DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
   监听 `127.0.0.1:8899`，公网走 Cloudflare Tunnel（`stock.899215.xyz`）。
 - 返回的购买链接：DMIT/ZgoCloud/GreenCloud/NovixLink 带用户自己的 AFF（DMIT aff 30126，
   ZgoCloud affid 2177，GreenCloud aff 10585，NovixLink aff 779，追加到产品链接上）；
-  其余 36 家用上游给的原链接。
+  其余 35 家用上游给的原链接。
   实时推送是另一个服务 `notify.py`（见下）。
 
 ## 怎么加一家商家
@@ -80,7 +79,7 @@ DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
 `notify.py` 长轮询自建 API 的事件流，一有补货就立刻发卡片到本人 + TG 群。
 单循环，只盯自建 API（`$STOCKPING_API`，默认本机 8899），不再直连公开 StockPing：
 - 只盯的 9 款 DMIT/ZgoCloud（`WATCH_IDS`）：卡片带 aff 下单按钮。
-- 其余 38 家：只报便宜货——月付 ≤ $5 或年付等价 ≤ $30（金额不分币种）；
+- 其余 37 家：只报便宜货——月付 ≤ $5 或年付等价 ≤ $30（金额不分币种）；
   DMIT/ZgoCloud 跳过（走 aff，不重复报）。卡片用产品自己的购买链接，
   样式对齐补货频道卡片：商家（含中文名）/ 时间（域名注册日）/ 频道 / 系列 /
   产品 / 库存 / 价格 + 介绍 + 线路（DMIT/Zgo）+ 经营范围 + 检测时间，

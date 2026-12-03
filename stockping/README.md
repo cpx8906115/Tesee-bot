@@ -44,6 +44,10 @@ DMIT 盯的 4 款和 ZgoCloud 盯的 3 款 + 特价 134/136 都在里面，
 - 单文件 `app.py`，纯 Python 标准库，不用 pip。
 - 轮询线程 60 秒一轮 → 写 SQLite（`/opt/stockping/stockping.db`，
   `products` + `events` + `meta` 三张表）→ HTTP 服务读库返回。
+- DMIT 和 38 家上游商家另有上游 `/v1/events` 长轮询线程：事件一到就
+  立即刷新对应商家（同一家 5 秒内合并），60 秒轮询保留作兜底对账。
+  上游游标存 `meta`，首次运行从最新 seq 开始不重推历史，刷新后再落盘；
+  ZgoCloud 官网直读，不走上游事件。
 - 只有状态在 `sold_out` ↔ 有货（原生抓取写 `available`、上游透传写
   `in_stock`，两者都算）之间变化才记事件，
   新发现的产品不记事件（`last_change` 为空）。

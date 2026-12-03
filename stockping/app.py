@@ -22,6 +22,9 @@
   - 其余 38 家：走公开 StockPing API（https://stockping.meowvps.com）
     做上游，每家一个请求按 merchant 拉产品，原样透传；上游挂了
     本轮就保留旧数据，DMIT/Zgo 不受影响。
+  - DMIT 和其余上游商家另有上游 /v1/events 长轮询触发：事件一到就
+    立即刷新对应商家，60 秒轮询保留作兜底对账；游标落盘，重启不重推
+    历史。ZgoCloud 仍官网直读，不走上游事件。
   - 只有状态在 sold_out <-> 有货（available / in_stock）之间变化时才记事件；
     新发现的产品不记事件（last_change 为空，和 StockPing 一致）。
   - 购买链接带用户自己的 AFF：DMIT aff 30126，ZgoCloud affid 2177，
@@ -95,6 +98,9 @@ SP_MERCHANTS = [
 ]
 SP_UPSTREAM = os.environ.get('STOCKPING_UPSTREAM',
                              'https://stockping.meowvps.com')
+# 上游事件触发覆盖 DMIT + 38 家上游商家；ZgoCloud 官网直读，不在此列。
+UPSTREAM_EVENT_MERCHANTS = ['dmit'] + [mid for mid, _ in SP_MERCHANTS]
+UPSTREAM_EVENT_MIN_REFRESH_S = 5
 MERCHANTS.extend(
     {'id': mid, 'name': name, 'poll_interval_s': POLL_INTERVAL,
      'source_delay_s': 0, 'source': 'StockPing 上游'}
@@ -184,6 +190,17 @@ def fetch(url):
             log(f'fetch {url} 失败 (attempt {attempt}): {e}')
             time.sleep(5)
     return None
+
+
+def fetch_json(url, timeout=45):
+    """单次 JSON 请求（长轮询用，不重试、不睡，避免拖住事件线程）。"""
+    try:
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode('utf-8', 'ignore'))
+    except Exception as e:
+        log(f'fetch_json {url} 失败: {e}')
+        return None
 
 
 def parse_vpsmap(html):
@@ -593,8 +610,9 @@ def set_meta(key, value):
 
 
 def get_meta(key):
-    row = db().execute('SELECT value FROM meta WHERE key=?',
-                       (key,)).fetchone()
+    with DB_LOCK:
+        row = db().execute('SELECT value FROM meta WHERE key=?',
+                           (key,)).fetchone()
     return row['value'] if row else None
 
 
@@ -651,12 +669,17 @@ def get_events(since):
     return events, nxt
 
 
-# ---------------- 轮询 ----------------
+# ---------------- 轮询 + 上游事件触发 ----------------
 
-def poll_once():
-    now = cst_iso()
-    for m in MERCHANTS:
-        mid = m['id']
+# 同一商家串行刷新：事件触发和 60 秒轮询不能并发抓同一家，
+# 否则慢的那轮旧数据可能覆盖新状态，制造假售罄/重复补货。
+MERCHANT_LOCKS = {m['id']: threading.Lock() for m in MERCHANTS}
+
+
+def refresh_merchant(mid, reason='poll'):
+    """抓一家并写入；成功返回 True。reason 只用于日志。"""
+    with MERCHANT_LOCKS[mid]:
+        now = cst_iso()
         try:
             products = FETCHERS[mid]()
         except Exception as e:
@@ -664,7 +687,7 @@ def poll_once():
             products = None
         if products is None:
             log(f'{mid} 本轮抓取失败，保留旧数据')
-            continue
+            return False
         added, events = upsert_products(products, now)
         set_meta(f'last_checked:{mid}', now)
         set_meta(f'last_poll_ok:{mid}', now)
@@ -672,7 +695,14 @@ def poll_once():
         if source:
             set_meta(f'source:{mid}', source)
         log(f'{mid}: {len(products)} 款，新增 {added}，事件 {events}'
-            + (f'，源 {source}' if source else ''))
+            + (f'，源 {source}' if source else '')
+            + ('（上游事件触发）' if reason == 'upstream-event' else ''))
+        return True
+
+
+def poll_once():
+    for m in MERCHANTS:
+        refresh_merchant(m['id'])
 
 
 def poll_loop():
@@ -682,6 +712,81 @@ def poll_loop():
         except Exception as e:
             log(f'轮询异常: {e}')
         time.sleep(POLL_INTERVAL)
+
+
+def upstream_event_merchants(data):
+    """一批上游事件 -> 需要刷新的商家集合（只认已接入的上游商家）。"""
+    allowed = set(UPSTREAM_EVENT_MERCHANTS)
+    out = set()
+    for ev in (data or {}).get('events') or []:
+        mid = ev.get('merchant')
+        if not mid and isinstance(ev.get('product'), dict):
+            mid = ev['product'].get('merchant')
+        if not mid and ev.get('id'):
+            mid = str(ev['id']).split(':', 1)[0]
+        if mid in allowed:
+            out.add(mid)
+    return out
+
+
+def upstream_event_loop():
+    """长轮询上游事件，触发对应商家立即刷新；60 秒轮询仍作兜底。
+
+    游标存 meta：首次运行取上游最新 seq（不重推历史）；之后先刷新、
+    再落盘游标，崩溃重放只会多刷一次，状态机去重不会重复提醒。
+    同一家 5 秒内多次事件合并成一次刷新，避免抖动商家刷爆上游。
+    """
+    merchant_filter = ','.join(UPSTREAM_EVENT_MERCHANTS)
+    cursor = None
+    saved_cursor = None
+    pending = set()
+    last_refresh = {}
+    while True:
+        try:
+            if cursor is None:
+                raw = get_meta('upstream_event_cursor')
+                if raw is not None:
+                    cursor = int(raw)
+                else:
+                    data = fetch_json(f'{SP_UPSTREAM}/v1/events?limit=1',
+                                      timeout=30)
+                    if not data or data.get('next') is None:
+                        time.sleep(5)
+                        continue
+                    cursor = int(data['next'])
+                    set_meta('upstream_event_cursor', str(cursor))
+                saved_cursor = cursor
+                log(f'上游事件长轮询启动，cursor={cursor}')
+            now = time.monotonic()
+            due = {mid for mid in pending
+                   if now - last_refresh.get(mid, 0)
+                   >= UPSTREAM_EVENT_MIN_REFRESH_S}
+            for mid in sorted(due):
+                refresh_merchant(mid, reason='upstream-event')
+                last_refresh[mid] = time.monotonic()
+                pending.discard(mid)
+            if not pending and cursor != saved_cursor:
+                set_meta('upstream_event_cursor', str(cursor))
+                saved_cursor = cursor
+            if pending:
+                wait = max(1, min(30, int(min(
+                    last_refresh.get(mid, 0)
+                    + UPSTREAM_EVENT_MIN_REFRESH_S - time.monotonic()
+                    for mid in pending)) + 1))
+            else:
+                wait = 30
+            url = (f'{SP_UPSTREAM}/v1/events?since={cursor}&wait={wait}'
+                   f'&limit=1000&merchant={merchant_filter}')
+            data = fetch_json(url, timeout=wait + 15)
+            if data is None:
+                time.sleep(3)
+                continue
+            if data.get('next') is not None:
+                cursor = max(cursor, int(data['next']))
+            pending |= upstream_event_merchants(data)
+        except Exception as e:
+            log(f'上游事件长轮询异常: {e}')
+            time.sleep(3)
 
 
 # ---------------- HTTP API ----------------
@@ -707,7 +812,8 @@ USAGE = """StockPing 最小版 —— 40 家商家库存 API（自建）
       SSE 实时推送
 
 数据源：DMIT 走公开 StockPing API 上游优先、VPSMap 备用，ZgoCloud 官网直读，
-其余 38 家走公开 StockPing API 做上游。
+其余 38 家走公开 StockPing API 做上游。DMIT 与上游商家另有上游事件
+长轮询触发立即刷新，60 秒轮询作兜底对账。
 返回的购买链接：DMIT/ZgoCloud/GreenCloud/NovixLink 带用户自己的 AFF，其余用原链接。
 """
 
@@ -888,6 +994,7 @@ def main():
         f'数据 {DB_PATH}')
     poll_once()  # 启动先抓一轮，API 立刻有数据
     threading.Thread(target=poll_loop, daemon=True).start()
+    threading.Thread(target=upstream_event_loop, daemon=True).start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     log('API 就绪')
     server.serve_forever()

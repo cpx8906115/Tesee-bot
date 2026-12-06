@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""StockPing 最小版：39 家商家库存 API（自建，纯标准库，无需 pip）。
+"""StockPing 最小版：42 家商家库存 API（自建，纯标准库，无需 pip）。
 
 用法：
   python3 app.py            # 监听 127.0.0.1:8899，轮询 60 秒一轮
@@ -19,6 +19,8 @@
     用户自己的 AFF。VPSMap 每 10-15 分钟更新一次，只作备用。
   - ZgoCloud：官网 clients.zgovps.com 直接读（HTTP 200），按钮
     Out of stock! / Continue 即库存状态；特价页一起扫。
+  - DediOne / FireVPS / SmartHost：官网 WHMCS 商店直读，
+    产品框的 Out of Stock 文案即售罄；购买链接带用户 aff。
   - 其余 37 家：走公开 StockPing API（https://stockping.meowvps.com）
     做上游，每家一个请求按 merchant 拉产品，原样透传；上游挂了
     本轮就保留旧数据，DMIT/Zgo 不受影响。
@@ -29,7 +31,8 @@
     新发现的产品不记事件（last_change 为空，和 StockPing 一致）。
   - 购买链接带用户自己的 AFF：DMIT aff 30126，ZgoCloud affid 2177，
     GreenCloud aff 10585（追加 ?aff=10585 到产品链接上），
-    NovixLink aff 779（追加 &aff=779 到 cart.php 链接上）。
+    NovixLink aff 779（追加 &aff=779 到 cart.php 链接上），
+    DediOne aff 740、FireVPS aff 120、SmartHost aff 395。
     其余 35 家用上游给的原链接（没有 aff）。
 """
 import calendar
@@ -74,6 +77,12 @@ MERCHANTS = [
     {'id': 'dmit', 'name': 'DMIT', 'poll_interval_s': POLL_INTERVAL,
      'source_delay_s': 0, 'source': 'StockPing 上游（VPSMap 备用）'},
     {'id': 'zgovps', 'name': 'ZgoCloud', 'poll_interval_s': POLL_INTERVAL,
+     'source_delay_s': 0, 'source': '官网直读'},
+    {'id': 'dedione', 'name': 'DediOne', 'poll_interval_s': POLL_INTERVAL,
+     'source_delay_s': 0, 'source': '官网直读'},
+    {'id': 'firevps', 'name': 'FireVPS', 'poll_interval_s': POLL_INTERVAL,
+     'source_delay_s': 0, 'source': '官网直读'},
+    {'id': 'smarthost', 'name': 'SmartHost', 'poll_interval_s': POLL_INTERVAL,
      'source_delay_s': 0, 'source': '官网直读'},
 ]
 
@@ -395,8 +404,90 @@ def fetch_zgo_products():
     return products
 
 
+# ---- WHMCS 商店直读（DediOne / FireVPS / SmartHost）----
+WHMCS_STORES = {
+    'dedione': ('DediOne', 'https://dedione.com', '740'),
+    'firevps': ('FireVPS', 'https://clients.firevps.net', '120'),
+    'smarthost': ('SmartHost', 'https://www.smarthost.net', '395'),
+}
+
+
+def _strip_tags(html):
+    text = re.sub(r'<[^>]+>', ' ', html)
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def parse_whmcs_group(html, mid, mname, base, aff, line):
+    """WHMCS 产品组页 -> 产品列表；产品框 id=productNNN。"""
+    products = []
+    parts = re.split(r'id="product(\d+)"', html)
+    # parts: [前置, pid, 内容, pid, 内容, ...]
+    for i in range(1, len(parts) - 1, 2):
+        pid, chunk = parts[i], parts[i + 1][:6000]
+        name_m = re.search(r'<h3[^>]*>(.*?)</h3>', chunk, re.S)
+        if not name_m:
+            continue
+        name = _strip_tags(name_m.group(1))
+        if not name:
+            continue
+        price = None
+        price_m = re.search(r'\$([\d,]+(?:\.\d{2})?)', chunk)
+        if price_m:
+            amount = float(price_m.group(1).replace(',', ''))
+            tail = _strip_tags(chunk[price_m.end():price_m.end() + 300]).lower()
+            if 'annually' in tail or '/year' in tail or 'per year' in tail:
+                cycle, cyc_text = 'year', '年'
+            elif 'quarterly' in tail:
+                cycle, cyc_text = 'quarter', '季'
+            elif 'semi-annually' in tail or 'semiannually' in tail:
+                cycle, cyc_text = 'half_year', '半年'
+            elif 'biennially' in tail:
+                cycle, cyc_text = 'two_year', '两年'
+            elif 'triennially' in tail:
+                cycle, cyc_text = 'three_year', '三年'
+            else:
+                cycle, cyc_text = 'month', '月'
+            price = {'amount': amount, 'currency': 'USD', 'cycle': cycle,
+                     'text': f'${amount:g}/{cyc_text}'}
+        sold_out = bool(re.search(r'out of stock|sold out', chunk, re.I))
+        products.append({
+            'id': f'{mid}:{pid}', 'merchant': mid,
+            'merchant_name': mname, 'line': line, 'name': name,
+            'status': 'sold_out' if sold_out else 'available',
+            'in_stock': not sold_out,
+            'stock_qty': None, 'spec': None, 'spec_text': None,
+            'price': price,
+            'url': f'{base}/cart.php?a=add&pid={pid}&aff={aff}'})
+    return products
+
+
+def fetch_whmcs_products(mid):
+    """官网 WHMCS 商店 -> 产品列表，失败返回 None（保留旧数据）。"""
+    mname, base, aff = WHMCS_STORES[mid]
+    html = fetch(f'{base}/store')
+    if html is None or 'Critical Error' in html:
+        return None
+    groups = []
+    for slug in re.findall(r'store/([a-z0-9][a-z0-9-]*)', html):
+        if slug not in groups:
+            groups.append(slug)
+    if not groups:
+        return None
+    found = {}
+    for slug in groups[:20]:
+        page = fetch(f'{base}/store/{slug}')
+        if page is None or 'Critical Error' in page:
+            continue
+        for p in parse_whmcs_group(page, mid, mname, base, aff, slug):
+            found[p['id']] = p
+    return list(found.values()) or None
+
+
 FETCHERS = {'dmit': fetch_dmit_vpsmap_products,
-            'zgovps': fetch_zgo_products}
+            'zgovps': fetch_zgo_products,
+            'dedione': lambda: fetch_whmcs_products('dedione'),
+            'firevps': lambda: fetch_whmcs_products('firevps'),
+            'smarthost': lambda: fetch_whmcs_products('smarthost')}
 
 
 def fetch_stockping_products(mid):
@@ -791,7 +882,7 @@ def upstream_event_loop():
 
 # ---------------- HTTP API ----------------
 
-USAGE = """StockPing 最小版 —— 39 家商家库存 API（自建）
+USAGE = """StockPing 最小版 —— 42 家商家库存 API（自建）
 免费，无需 key，全部是 GET，返回 JSON（UTF-8）；时间是北京时间（+08:00）
 
   GET /v1/merchants

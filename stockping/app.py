@@ -40,6 +40,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -424,7 +425,9 @@ def parse_whmcs_group(html, mid, mname, base, aff, line):
     # parts: [前置, pid, 内容, pid, 内容, ...]
     for i in range(1, len(parts) - 1, 2):
         pid, chunk = parts[i], parts[i + 1][:6000]
-        name_m = re.search(r'<h3[^>]*>(.*?)</h3>', chunk, re.S)
+        name_m = (re.search(r'<h3[^>]*>(.*?)</h3>', chunk, re.S)
+                  or re.search(r'id="product\d+-name"[^>]*>(.*?)</span>',
+                               chunk, re.S))
         if not name_m:
             continue
         name = _strip_tags(name_m.group(1))
@@ -461,10 +464,28 @@ def parse_whmcs_group(html, mid, mname, base, aff, line):
     return products
 
 
+def fetch_curl(url):
+    """curl 拉取：SmartHost 对 urllib 的 TLS 指纹挂连接，curl 正常。"""
+    try:
+        r = subprocess.run(['curl', '-sL', '--max-time', '20', '-A',
+                            UA['User-Agent'], url],
+                           capture_output=True, timeout=30)
+        text = r.stdout.decode('utf-8', 'ignore')
+        return text or None
+    except Exception as e:
+        log(f'curl {url} 失败: {e}')
+        return None
+
+
 def fetch_whmcs_products(mid):
     """官网 WHMCS 商店 -> 产品列表，失败返回 None（保留旧数据）。"""
     mname, base, aff = WHMCS_STORES[mid]
-    html = fetch(f'{base}/store')
+    # SmartHost 的 /store 重写坏了（Apache 404），走 index.php?rp=/store
+    html = fetch_curl(f'{base}/store')
+    rp = ''
+    if html is None or 'Critical Error' in html or 'store/' not in html:
+        html = fetch_curl(f'{base}/index.php?rp=/store')
+        rp = '/index.php?rp='
     if html is None or 'Critical Error' in html:
         return None
     groups = []
@@ -475,7 +496,7 @@ def fetch_whmcs_products(mid):
         return None
     found = {}
     for slug in groups[:20]:
-        page = fetch(f'{base}/store/{slug}')
+        page = fetch_curl(f'{base}{rp}/store/{slug}')
         if page is None or 'Critical Error' in page:
             continue
         for p in parse_whmcs_group(page, mid, mname, base, aff, slug):

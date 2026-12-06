@@ -72,8 +72,8 @@ export default function MonitorTab({ onToast }) {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [countdown, setCountdown] = useState(60);
-  const [merchantsOpen, setMerchantsOpen] = useState(false);
-  const [cheapOpen, setCheapOpen] = useState(false);
+  const [merchantsOpen, setMerchantsOpen] = useState(true);
+  const [cheapOpen, setCheapOpen] = useState(true);
   const [merchantQuery, setMerchantQuery] = useState('');
   const loadingRef = useRef(false);
   const nextRefreshRef = useRef(0);
@@ -115,6 +115,7 @@ export default function MonitorTab({ onToast }) {
 
   useEffect(() => {
     loadAll(false);
+    loadCheap();
     nextRefreshRef.current = Date.now() + POLL_MS;
     const tick = setInterval(() => {
       const remain = Math.max(0, Math.ceil((nextRefreshRef.current - Date.now()) / 1000));

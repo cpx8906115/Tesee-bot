@@ -318,7 +318,7 @@ def save_state(state):
 
 
 def provider_name(product):
-    return 'DMIT' if product['merchant'] == 'dmit' else 'ZgoCloud'
+    return product.get('merchant_name') or product['merchant']
 
 
 def init_cursor():

@@ -89,7 +89,7 @@ def price_numbers(product):
     pr = product.get('price') or {}
     amt = pr.get('amount')
     cyc = (pr.get('cycle') or '').lower()
-    if amt is None:
+    if amt is None or amt <= 0:
         return None, None
     if cyc in ('month', 'monthly'):
         return amt, amt * 12
